@@ -26,6 +26,11 @@ export interface MockExamAttempt {
   mistakeQuestionIds: string[];
 }
 
+export interface ToggleTombstoneEntry {
+  checked: boolean;
+  updatedAt: string;
+}
+
 export interface StudyProgressState {
   version: number;
   updatedAt: string;
@@ -37,6 +42,7 @@ export interface StudyProgressState {
   checklistDoneIds: string[];
   completedExerciseIds: string[];
   completedDays: number[];
+  toggleLog?: Record<string, ToggleTombstoneEntry>;
   questionRecords: Record<string, QuestionProgressRecord>;
   mockExamHistory: MockExamAttempt[];
 }

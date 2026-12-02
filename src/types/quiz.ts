@@ -16,6 +16,7 @@ export interface ChoiceQuestion {
   options: [string, string, string, string];
   answerIndex: 0 | 1 | 2 | 3;
   explanation: string;
+  optionExplanations?: [string, string, string, string];
   pitfall?: string;
   sourceTag: QuestionSourceTag;
   pptRef?: string;

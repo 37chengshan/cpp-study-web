@@ -1,0 +1,151 @@
+import { useLayoutEffect, useRef } from 'react';
+import { useSegmentIndicator } from '../common/SegmentedTabs';
+import { NavLink } from 'react-router-dom';
+import {
+  BookOpen,
+  Cloud,
+  CloudOff,
+  Eye,
+  EyeOff,
+  Moon,
+  Search,
+  Sun,
+} from 'lucide-react';
+import type { CloudSyncStatus, ThemeMode } from '../../types';
+
+interface TopNavProps {
+  theme: ThemeMode;
+  closedBookMode: boolean;
+  syncStatus: CloudSyncStatus;
+  mistakeCount: number;
+  onToggleTheme: () => void;
+  onToggleClosedBook: () => void;
+  onOpenSearch: () => void;
+  onOpenSync: () => void;
+}
+
+export function TopNav({
+  theme,
+  closedBookMode,
+  syncStatus,
+  mistakeCount,
+  onToggleTheme,
+  onToggleClosedBook,
+  onOpenSearch,
+  onOpenSync,
+}: TopNavProps) {
+  const topbarRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const header = topbarRef.current;
+    if (!header) return;
+    const root = document.documentElement;
+    const measure = () => root.style.setProperty('--topbar-height', `${header.offsetHeight}px`);
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    measure();
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--topbar-height');
+    };
+  }, []);
+  const navRef = useRef<HTMLElement>(null);
+  useSegmentIndicator(navRef);
+  const navClass = ({ isActive }: { isActive: boolean }) =>
+    `nav-link ${isActive ? 'is-active' : ''}`;
+
+  const syncLabel =
+    syncStatus.state === 'syncing'
+      ? '同步中'
+      : syncStatus.connected
+        ? '已同步'
+        : syncStatus.configured
+          ? '云同步'
+          : '备份/同步';
+
+  return (
+    <header className="topbar" ref={topbarRef}>
+      <div className="topbar-inner">
+        <NavLink to="/" className="brand-link" end>
+          <BookOpen size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+          <span>C++ 测控备考</span>
+        </NavLink>
+
+        <nav className="nav-links segmented-track" aria-label="主导航" ref={navRef}>
+          <span className="segment-indicator" aria-hidden="true" />
+          <NavLink to="/" end className={navClass}>
+            课程总览
+          </NavLink>
+          <NavLink to="/labs" className={navClass}>
+            交互实验室
+          </NavLink>
+          <NavLink to="/quiz" className={navClass}>
+            刷题自测
+          </NavLink>
+          <NavLink to="/mistakes" className={navClass}>
+            <span>错题本</span>
+            {mistakeCount > 0 && (
+              <span className="tag-pill is-accent mono-num" style={{ padding: '0 7px' }}>
+                {mistakeCount}
+              </span>
+            )}
+          </NavLink>
+          <NavLink to="/mock" className={navClass}>
+            模拟卷
+          </NavLink>
+          <NavLink to="/roadmap" className={navClass}>
+            20 天路线
+          </NavLink>
+        </nav>
+
+        <div className="topbar-actions">
+          <button
+            type="button"
+            className="icon-pill-btn"
+            onClick={onOpenSearch}
+            aria-label="全局搜索"
+            title="全局搜索（Ctrl + K）"
+          >
+            <Search size={14} />
+            <span className="topbar-nav-hide-md">搜索</span>
+            <kbd className="kbd-hint topbar-nav-hide-md">Ctrl K</kbd>
+          </button>
+
+          <button
+            type="button"
+            className={`icon-pill-btn ${closedBookMode ? 'is-active' : ''}`}
+            onClick={onToggleClosedBook}
+            aria-pressed={closedBookMode}
+            title="开启闭卷模式：先隐藏历史作答、代码模板与解析，先自己写完再揭晓"
+          >
+            {closedBookMode ? <EyeOff size={14} /> : <Eye size={14} />}
+            <span className="topbar-nav-hide-sm">闭卷模式</span>
+          </button>
+
+          <button
+            type="button"
+            className={`icon-pill-btn ${syncStatus.connected ? 'is-active' : ''}`}
+            onClick={onOpenSync}
+            title="云同步口令与本地 JSON 备份"
+          >
+            {syncStatus.configured || syncStatus.connected ? (
+              <Cloud size={14} />
+            ) : (
+              <CloudOff size={14} />
+            )}
+            <span className="topbar-nav-hide-md">{syncLabel}</span>
+          </button>
+
+          <button
+            type="button"
+            className="icon-pill-btn"
+            onClick={onToggleTheme}
+            aria-label={theme === 'dark' ? '切换浅色纸感模式' : '切换夜间护眼模式'}
+            title={theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
+          >
+            {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}

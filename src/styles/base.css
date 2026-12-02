@@ -54,8 +54,10 @@ a {
   text-underline-offset: 4px;
 }
 
+@media (hover: hover) and (pointer: fine) {
 a:hover {
   text-decoration: underline;
+}
 }
 
 :focus-visible {
@@ -117,8 +119,10 @@ p {
   border-color: var(--ink);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .btn-primary:hover:not(:disabled) {
   opacity: 0.9;
+}
 }
 
 .btn-secondary {
@@ -127,9 +131,11 @@ p {
   border-color: var(--line-strong);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .btn-secondary:hover:not(:disabled) {
   background-color: var(--card);
   border-color: var(--ink);
+}
 }
 
 .btn-ghost {
@@ -139,15 +145,17 @@ p {
   padding: 8px 14px;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .btn-ghost:hover:not(:disabled) {
   background-color: var(--card);
   color: var(--ink);
+}
 }
 
 .btn-primary:active:not(:disabled),
 .btn-secondary:active:not(:disabled),
 .btn-ghost:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: scale(0.97);
 }
 
 button:disabled {
@@ -211,8 +219,10 @@ pre {
   border-radius: var(--radius-pill);
 }
 
+@media (hover: hover) and (pointer: fine) {
 ::-webkit-scrollbar-thumb:hover {
   background-color: var(--muted);
+}
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -224,4 +234,23 @@ pre {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+:where(.btn-primary, .btn-secondary, .btn-ghost, .icon-pill-btn, .lab-ctrl-btn, .lab-step-btn, .lab-tab-btn, .quiz-option-btn, .roadmap-tile, .hub-selector-chip) {
+  --press-duration: 150ms;
+}
+
+body :is(.btn-primary, .btn-secondary, .btn-ghost, .icon-pill-btn, .lab-ctrl-btn, .lab-step-btn, .lab-tab-btn, .quiz-option-btn, .roadmap-tile, .hub-selector-chip) {
+  transition: transform var(--press-duration) var(--ease-out), opacity var(--press-duration) var(--ease-out), color var(--press-duration) var(--ease-out), background-color var(--press-duration) var(--ease-out), border-color var(--press-duration) var(--ease-out), box-shadow var(--press-duration) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  body :is(.btn-primary, .btn-secondary, .btn-ghost, .icon-pill-btn, .lab-ctrl-btn, .lab-step-btn, .quiz-option-btn, .roadmap-tile):hover:not(:disabled):not(:active) {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-card-hover);
+  }
+}
+
+body :is(.btn-primary, .btn-secondary, .btn-ghost, .icon-pill-btn, .lab-ctrl-btn, .lab-step-btn, .lab-tab-btn, .quiz-option-btn, .roadmap-tile, .hub-selector-chip):active:not(:disabled) {
+  transform: scale(0.97);
 }
