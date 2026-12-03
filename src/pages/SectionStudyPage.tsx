@@ -1,6 +1,7 @@
 import { formatSectionHeading } from '../engine/format';
 import { useScrollProgressBar } from '../utils/motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { MouseEvent } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -60,9 +61,12 @@ export function SectionStudyPage() {
 
   const readingBar = useRef<HTMLSpanElement>(null);
   const articleRef = useRef<HTMLElement>(null);
+  const sectionHeading = useRef<HTMLHeadingElement>(null);
+  const pendingReadingFocus = useRef<string | null>(null);
   useScrollProgressBar(readingBar, articleRef, section.id);
 
   const [tocCollapsed, setTocCollapsed] = useState(false);
+  const [mobileTocOpen, setMobileTocOpen] = useState(false);
   const [tocOpenChapters, setTocOpenChapters] = useState<ChapterId[]>([chapter.id]);
   const [showMidChecklist, setShowMidChecklist] = useState(false);
 
@@ -70,8 +74,16 @@ export function SectionStudyPage() {
     setTocOpenChapters((prev) =>
       prev.includes(chapter.id) ? prev : [...prev, chapter.id]
     );
+    setMobileTocOpen(false);
     setShowMidChecklist(false);
   }, [chapter.id, section.id]);
+
+  useEffect(() => {
+    if (mobileTocOpen || pendingReadingFocus.current !== section.id) return;
+    pendingReadingFocus.current = null;
+    sectionHeading.current?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }, [mobileTocOpen, section.id]);
 
   const completedSectionSet = useMemo(
     () => new Set(state.completedSectionIds),
@@ -108,95 +120,114 @@ export function SectionStudyPage() {
     );
   };
 
+  const selectTocSection = (event: MouseEvent<HTMLAnchorElement>, nextSectionId: string) => {
+    if (!mobileTocOpen || !window.matchMedia('(max-width: 960px)').matches ||
+      event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
+      event.shiftKey || event.altKey) return;
+
+    pendingReadingFocus.current = nextSectionId;
+    setMobileTocOpen(false);
+  };
+
   if (!resolvedChapter) return <Navigate to={`/study/${chapter.id}/${section.id}`} replace />;
 
   return (
-    <div className={`study-layout ${tocCollapsed ? 'is-toc-collapsed' : ''}`}>
+    <div className={`study-layout ${tocCollapsed ? 'is-toc-collapsed' : ''} ${mobileTocOpen ? 'is-mobile-toc-open' : ''}`}>
+      <button
+        type="button"
+        className="btn-secondary study-toc-toggle-mobile"
+        aria-controls="study-toc"
+        aria-expanded={mobileTocOpen}
+        onClick={() => setMobileTocOpen((open) => !open)}
+      >
+        {mobileTocOpen ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
+        {mobileTocOpen ? '收起目录' : '展开目录'}
+      </button>
       {/* Collapsible Left TOC */}
-      {!tocCollapsed && (
-        <aside className="study-toc" aria-label="章节与小节目录">
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              marginBottom: 12,
-              paddingLeft: 8,
-            }}
-          >
-            <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--muted)' }}>
-              全书 12 章导航
-            </span>
-            <Link to="/" style={{ fontSize: 12.5 }}>
-              返回总览
-            </Link>
-          </div>
+      <aside id="study-toc" className="study-toc" aria-label="章节与小节目录">
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: 12,
+            paddingLeft: 8,
+          }}
+        >
+          <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--muted)' }}>
+            全书 12 章导航
+          </span>
+          <Link to="/" style={{ fontSize: 12.5 }}>
+            返回总览
+          </Link>
+        </div>
 
-          {CHAPTERS.map((ch) => {
-            const isExpanded = tocOpenChapters.includes(ch.id);
-            const chDoneCount = ch.sections.filter((s) =>
-              completedSectionSet.has(s.id)
-            ).length;
-            return (
-              <div key={ch.id} className="toc-chapter-group">
-                <button
-                  type="button"
-                  className="toc-chapter-btn"
-                  aria-expanded={isExpanded}
-                  onClick={() => toggleTocChapter(ch.id)}
-                >
-                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {String(ch.order).padStart(2, '0')} · {ch.title}
+        {CHAPTERS.map((ch) => {
+          const isExpanded = tocOpenChapters.includes(ch.id);
+          const chDoneCount = ch.sections.filter((s) =>
+            completedSectionSet.has(s.id)
+          ).length;
+          return (
+            <div key={ch.id} className="toc-chapter-group">
+              <button
+                type="button"
+                className="toc-chapter-btn"
+                aria-expanded={isExpanded}
+                onClick={() => toggleTocChapter(ch.id)}
+              >
+                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {String(ch.order).padStart(2, '0')} · {ch.title}
+                </span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0, fontSize: 11.5, color: 'var(--muted)' }}>
+                  <span className="mono-num">
+                    {chDoneCount}/{ch.sections.length}
                   </span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0, fontSize: 11.5, color: 'var(--muted)' }}>
-                    <span className="mono-num">
-                      {chDoneCount}/{ch.sections.length}
-                    </span>
-                    <ChevronDown
-                      size={14}
-                      style={{
-                        transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                        transition: 'transform var(--duration-fast) var(--ease-out)',
-                      }}
-                    />
-                  </span>
-                </button>
+                  <ChevronDown
+                    size={14}
+                    style={{
+                      transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
+                      transition: 'transform var(--duration-fast) var(--ease-out)',
+                    }}
+                  />
+                </span>
+              </button>
 
-                {isExpanded && (
-                  <div className="toc-section-list">
-                    {ch.sections.map((sec) => {
-                      const active = sec.id === section.id;
-                      const done = completedSectionSet.has(sec.id);
-                      return (
-                        <Link
-                          key={sec.id}
-                          to={`/study/${ch.id}/${sec.id}`}
-                          className={`toc-section-link ${active ? 'is-active' : ''}`}
-                        >
-                          {done ? (
-                            <CheckCircle2
-                              size={13}
-                              style={{ color: 'var(--success)', flexShrink: 0 }}
-                            />
-                          ) : (
-                            <Circle
-                              size={13}
-                              style={{ color: 'var(--muted)', flexShrink: 0 }}
-                            />
-                          )}
-                          <span>
-                            {formatSectionHeading(ch.order, sec.order, sec.title)}
-                          </span>
-                        </Link>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </aside>
-      )}
+              {isExpanded && (
+                <div className="toc-section-list">
+                  {ch.sections.map((sec) => {
+                    const active = sec.id === section.id;
+                    const done = completedSectionSet.has(sec.id);
+                    return (
+                      <Link
+                        key={sec.id}
+                        to={`/study/${ch.id}/${sec.id}`}
+                        className={`toc-section-link ${active ? 'is-active' : ''}`}
+                        aria-current={active ? 'page' : undefined}
+                        onClick={(event) => selectTocSection(event, sec.id)}
+                      >
+                        {done ? (
+                          <CheckCircle2
+                            size={13}
+                            style={{ color: 'var(--success)', flexShrink: 0 }}
+                          />
+                        ) : (
+                          <Circle
+                            size={13}
+                            style={{ color: 'var(--muted)', flexShrink: 0 }}
+                          />
+                        )}
+                        <span>
+                          {formatSectionHeading(ch.order, sec.order, sec.title)}
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </aside>
 
       {/* Main Editorial Reading Surface */}
       <div className="reading-progress" aria-hidden="true"><span ref={readingBar} /></div>
@@ -205,8 +236,10 @@ export function SectionStudyPage() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <button
               type="button"
-              className="btn-secondary"
+              className="btn-secondary study-toc-toggle-desktop"
               style={{ minHeight: 34, padding: '6px 12px', fontSize: 13 }}
+              aria-controls="study-toc"
+              aria-expanded={!tocCollapsed}
               onClick={() => setTocCollapsed((v) => !v)}
             >
               {tocCollapsed ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}
@@ -262,7 +295,9 @@ export function SectionStudyPage() {
             <span className="mono-num">建议用时约 {section.estimatedMinutes} 分钟</span>
           </div>
 
-          <h1 className="section-heading">{formatSectionHeading(chapter.order, section.order, section.title)}</h1>
+          <h1 className="section-heading" ref={sectionHeading} tabIndex={-1}>
+            {formatSectionHeading(chapter.order, section.order, section.title)}
+          </h1>
 
           <blockquote className="quote-block">{section.analogy}</blockquote>
 
