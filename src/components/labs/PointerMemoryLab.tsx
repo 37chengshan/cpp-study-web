@@ -49,6 +49,15 @@ export function PointerMemoryLab() {
     setHeapStep(0);
   };
 
+  const selectPointerTarget = (target: typeof pTarget) => {
+    if (target === pTarget) return;
+    setPTarget(target);
+    setBasicMsg({
+      text: `p = &${target}; p 现在指向 ${target}（${target === 'a' ? '0x66FDF4' : '0x66FDF0'}）。q 仍指向 p，所以 **q 也读写 ${target}。`,
+      tone: 'ok',
+    });
+  };
+
   const handleConstTest = (action: 'write-deref' | 'rebind' | 'write-c') => {
     if (action === 'write-c') {
       setCVal(99);
@@ -163,51 +172,55 @@ export function PointerMemoryLab() {
 
       {mode === 'basic' && (
         <>
-          <div className="lab-controls">
-            <button
-              type="button"
-              className="lab-ctrl-btn is-accent"
-              onClick={() => {
-                if (pTarget === 'a') {
-                  setAVal((v) => v + 10);
-                  setBasicMsg({ text: `*p += 10; 经 p 间接写入 0x66FDF4，a 变为 ${aVal + 10}（b 不变）。`, tone: 'ok' });
-                } else {
-                  setBVal((v) => v + 10);
-                  setBasicMsg({ text: `*p += 10; 经 p 间接写入 0x66FDF0，b 变为 ${bVal + 10}（a 不变）。`, tone: 'ok' });
-                }
-              }}
-            >
-              执行 *p += 10
-            </button>
-            <button
-              type="button"
-              className="lab-ctrl-btn"
-              onClick={() => {
-                if (pTarget === 'a') {
-                  setAVal((v) => v * 2);
-                  setBasicMsg({ text: `**q *= 2; q->p->a 两次解引用把 a 翻倍成 ${aVal * 2}。`, tone: 'ok' });
-                } else {
-                  setBVal((v) => v * 2);
-                  setBasicMsg({ text: `**q *= 2; q->p->b 两次解引用把 b 翻倍成 ${bVal * 2}。`, tone: 'ok' });
-                }
-              }}
-            >
-              执行 **q *= 2
-            </button>
-            <button
-              type="button"
-              className="lab-ctrl-btn"
-              onClick={() => {
-                const next = pTarget === 'a' ? 'b' : 'a';
-                setPTarget(next);
-                setBasicMsg({
-                  text: `执行 p = &${next}; 指针变量 p 的值改写为 ${next === 'a' ? '0x66FDF4' : '0x66FDF0'}，**q 也自动转向 ${next}。`,
-                  tone: 'ok',
-                });
-              }}
-            >
-              切换 p = {pTarget === 'a' ? '&b' : '&a'}
-            </button>
+          <div className="lab-controls pointer-basic-controls">
+            <div className="pointer-target-control">
+              <span>p 的指向</span>
+              <SegmentedTabs className="lab-tabs pointer-target-tabs" role="group" aria-label="p 的指向">
+                {(['a', 'b'] as const).map((target) => (
+                  <button
+                    key={target}
+                    type="button"
+                    className={`lab-tab-btn mono-num ${pTarget === target ? 'is-active' : ''}`}
+                    aria-pressed={pTarget === target}
+                    onClick={() => selectPointerTarget(target)}
+                  >
+                    &amp;{target}
+                  </button>
+                ))}
+              </SegmentedTabs>
+            </div>
+            <div className="pointer-action-buttons" role="group" aria-label="执行内存操作">
+              <button
+                type="button"
+                className="lab-ctrl-btn"
+                onClick={() => {
+                  if (pTarget === 'a') {
+                    setAVal((v) => v + 10);
+                    setBasicMsg({ text: `*p += 10; 经 p 间接写入 0x66FDF4，a 变为 ${aVal + 10}（b 不变）。`, tone: 'ok' });
+                  } else {
+                    setBVal((v) => v + 10);
+                    setBasicMsg({ text: `*p += 10; 经 p 间接写入 0x66FDF0，b 变为 ${bVal + 10}（a 不变）。`, tone: 'ok' });
+                  }
+                }}
+              >
+                执行 *p += 10
+              </button>
+              <button
+                type="button"
+                className="lab-ctrl-btn"
+                onClick={() => {
+                  if (pTarget === 'a') {
+                    setAVal((v) => v * 2);
+                    setBasicMsg({ text: `**q *= 2; q->p->a 两次解引用把 a 翻倍成 ${aVal * 2}。`, tone: 'ok' });
+                  } else {
+                    setBVal((v) => v * 2);
+                    setBasicMsg({ text: `**q *= 2; q->p->b 两次解引用把 b 翻倍成 ${bVal * 2}。`, tone: 'ok' });
+                  }
+                }}
+              >
+                执行 **q *= 2
+              </button>
+            </div>
           </div>
 
           <div className="lab-canvas">
@@ -278,7 +291,7 @@ export function PointerMemoryLab() {
             </svg>
           </div>
 
-          <div className={`lab-caption ${basicMsg.tone === 'ok' ? 'is-ok' : basicMsg.tone === 'err' ? 'is-err' : ''}`}>
+          <div role="status" className={`lab-caption ${basicMsg.tone === 'ok' ? 'is-ok' : basicMsg.tone === 'err' ? 'is-err' : ''}`}>
             {basicMsg.text}
           </div>
         </>

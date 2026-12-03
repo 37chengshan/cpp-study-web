@@ -333,6 +333,10 @@
 .lab-tabs.segmented-track { --segment-bg: var(--surface-elevated); align-self: flex-start; gap: 3px; padding: 4px; border-radius: var(--radius-lg); background: var(--surface-recessed); }
 .lab-tabs.segmented-track > .lab-tab-btn { background: transparent; border-color: transparent; }
 .lab-tabs.segmented-track > .lab-tab-btn.is-active { color: var(--ink); }
+.pointer-target-control { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.pointer-target-control .pointer-target-tabs { margin: 0; }
+.pointer-target-tabs .lab-tab-btn { min-width: 44px; padding-inline: 8px; }
+.pointer-action-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .lab-ctrl-btn.is-completed { background: var(--success-bg); color: var(--success); border-color: var(--success); }
 .quiz-status-btn.is-success { --status-color: var(--success); }
 .quiz-status-btn.is-warn { --status-color: var(--state-warn); }
@@ -353,4 +357,7 @@
   .labs-hub .lab-controls, .labs-hub .lab-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; gap: 4px; margin-bottom: 6px; padding-bottom: 3px; }
   .labs-hub .lab-controls > *, .labs-hub .lab-tabs > * { flex-shrink: 0; white-space: nowrap; }
   .labs-hub .lab-controls .lab-ctrl-btn, .labs-hub .lab-tabs .lab-tab-btn { padding-inline: 7px; font-size: 12px; }
+  .labs-hub .pointer-basic-controls { flex-wrap: wrap; overflow: visible; }
+  .labs-hub .pointer-target-control .pointer-target-tabs { overflow: visible; padding-block: 4px; }
+  .pointer-basic-controls :is(.lab-tab-btn, .lab-ctrl-btn) { min-height: 44px; }
 }
