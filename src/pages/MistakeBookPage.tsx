@@ -3,10 +3,10 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, BookOpen, CheckCircle2 } from 'lucide-react';
 import { ChoiceQuestionCard, CodingQuestionCard } from '../components/quiz';
 import { CHAPTERS, getChapterById } from '../data/chapters';
-import { ALL_QUESTIONS, getMockPaperById, getQuestionById } from '../data/questions';
-import { getMistakeQueue } from '../engine';
+import { ALL_QUESTIONS, getMockPaperById } from '../data/questions';
+import { getMistakeBookStatus, getMistakeQueue } from '../engine';
 import { useStudyStore } from '../store';
-import type { ChapterId, QuizQuestion } from '../types';
+import type { ChapterId } from '../types';
 
 type MistakeScope = 'all' | 'mistake' | 'review';
 
@@ -18,6 +18,8 @@ export function MistakeBookPage() {
     saveCodingDraft,
     recordCodingEvaluation,
     setQuestionStatus,
+    resetQuestionAttempt,
+    setMistakeBook,
   } = useStudyStore();
 
   const [scope, setScope] = useState<MistakeScope>('all');
@@ -40,34 +42,20 @@ export function MistakeBookPage() {
   const baseQueue = useMemo(() => {
     if (!scopedAttempt) return fullQueue;
     const scopedIds = new Set(scopedAttempt.mistakeQuestionIds);
-    const orderedIds = new Set<string>();
-    const list: QuizQuestion[] = [];
-    for (const q of fullQueue) {
-      if (scopedIds.has(q.id)) {
-        list.push(q);
-        orderedIds.add(q.id);
-      }
-    }
-    for (const id of scopedAttempt.mistakeQuestionIds) {
-      if (!orderedIds.has(id)) {
-        const q = getQuestionById(id);
-        if (q) list.push(q);
-      }
-    }
-    return list;
+    return fullQueue.filter((question) => scopedIds.has(question.id));
   }, [scopedAttempt, fullQueue]);
 
   const mistakeCount = baseQueue.filter(
-    (q) => state.questionRecords[q.id]?.status === 'mistake'
+    (q) => getMistakeBookStatus(state.questionRecords[q.id]) === 'mistake'
   ).length;
   const reviewCount = baseQueue.filter(
-    (q) => state.questionRecords[q.id]?.status === 'review'
+    (q) => getMistakeBookStatus(state.questionRecords[q.id]) === 'review'
   ).length;
 
   const visibleQueue = useMemo(
     () =>
       baseQueue.filter((q) => {
-        const st = state.questionRecords[q.id]?.status;
+        const st = getMistakeBookStatus(state.questionRecords[q.id]);
         if (scope !== 'all' && st !== scope) return false;
         if (chapterFilter !== 'all' && q.chapterId !== chapterFilter) return false;
         return true;
@@ -85,7 +73,7 @@ export function MistakeBookPage() {
         <div>
           <h1 style={{ fontSize: 34, lineHeight: 1.25 }}>错题本与二刷队列</h1>
           <p style={{ margin: '8px 0 0', color: 'var(--muted)', maxWidth: '64ch' }}>
-            按「错题状态 → 错误次数 → 考频星级」自动排序，优先把闭卷高危失分点二刷清零；重新做对或自评高分后可点击标为“已掌握”移出队列。
+            按「错题状态 → 错误次数 → 考频星级」排序。重做不会改变收录，点击单题的「移出错题本」即可移除，答题记录会保留。
           </p>
         </div>
 
@@ -134,7 +122,7 @@ export function MistakeBookPage() {
           />
           <h2 style={{ fontSize: 24, marginBottom: 8 }}>当前错题本为空</h2>
           <p style={{ color: 'var(--muted)', maxWidth: '52ch', margin: '0 auto 20px' }}>
-            做错的选择题、采分点自评未达标的编程题，以及你在模拟卷或刷题时主动标为「错题本 / 待复习」的题目都会自动汇总到这里。
+            在题库点击「加入错题本」即可收录想复习的题目；归档模拟卷时也会汇总本卷失分题。
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 12, flexWrap: 'wrap' }}>
             <Link to="/quiz" className="btn-primary">
@@ -241,6 +229,8 @@ export function MistakeBookPage() {
                       closedBookMode={state.closedBookMode}
                       onAnswer={(idx) => recordChoiceAnswer(question, idx)}
                       onSetStatus={(st) => setQuestionStatus(question.id, st)}
+                      onResetAttempt={() => resetQuestionAttempt(question.id)}
+                      onSetMistakeBook={(included) => setMistakeBook(question.id, included)}
                     />
                   ) : (
                     <CodingQuestionCard
@@ -252,6 +242,8 @@ export function MistakeBookPage() {
                         recordCodingEvaluation(question, checkedIds, override)
                       }
                       onSetStatus={(st) => setQuestionStatus(question.id, st)}
+                      onResetAttempt={() => resetQuestionAttempt(question.id)}
+                      onSetMistakeBook={(included) => setMistakeBook(question.id, included)}
                     />
                   )}
                 </div>

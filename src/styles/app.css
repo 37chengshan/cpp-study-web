@@ -1085,15 +1085,20 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-.quiz-option-btn:hover:not(:disabled) {
+.quiz-option-btn:hover:not(:disabled, .is-selected) {
   background-color: var(--card);
   border-color: var(--line-strong);
 }
 }
 
+.quiz-option-btn:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
 .quiz-option-btn.is-selected {
   border-color: var(--accent);
-  background-color: var(--accent-tint);
+  background-color: color-mix(in srgb, var(--accent-tint-strong) 75%, var(--accent-tint));
 }
 
 .quiz-option-btn.is-correct {

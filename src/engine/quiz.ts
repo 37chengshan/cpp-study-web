@@ -28,6 +28,14 @@ function getRecord(records: QuestionRecords, id: string): QuestionProgressRecord
   return Object.hasOwn(records, id) ? records[id] : undefined;
 }
 
+export function getMistakeBookStatus(record?: QuestionProgressRecord): 'mistake' | 'review' | undefined {
+  if (!record) return;
+  if (record.mistakeBook) {
+    return record.mistakeBook.checked ? (record.status === 'review' ? 'review' : 'mistake') : undefined;
+  }
+  return record.status === 'mistake' || record.status === 'review' ? record.status : undefined;
+}
+
 export function filterQuestions(
   questions: readonly QuizQuestion[], filter: QuestionFilter, records: QuestionRecords,
 ): QuizQuestion[] {
@@ -36,8 +44,9 @@ export function filterQuestions(
     (!filter.chapterId || filter.chapterId === 'all' || filter.chapterId === question.chapterId) &&
     (!filter.type || filter.type === 'all' || filter.type === question.type) &&
     (!filter.sourceTag || filter.sourceTag === 'all' || filter.sourceTag === question.sourceTag) &&
-    (!filter.status || filter.status === 'all' ||
-      filter.status === (getRecord(records, question.id)?.status ?? 'unseen')) &&
+    (!filter.status || filter.status === 'all' || (filter.status === 'mistake'
+      ? getMistakeBookStatus(getRecord(records, question.id)) !== undefined
+      : filter.status === (getRecord(records, question.id)?.status ?? 'unseen'))) &&
     (!filter.minStars || filter.minStars <= question.stars) &&
     (terms.length === 0 || terms.every((term) =>
       questionSearchFields(question).some((field) => normalizeSearchText(field).includes(term)))),
@@ -67,10 +76,11 @@ export function getMistakeQueue(
 ): QuizQuestion[] {
   const queue = questions.flatMap((question) => {
     const record = getRecord(records, question.id);
-    return record && (record.status === 'mistake' || record.status === 'review') ? [{ question, record }] : [];
+    const bookStatus = getMistakeBookStatus(record);
+    return record && bookStatus ? [{ question, record, bookStatus }] : [];
   });
   return queue.sort((a, b) =>
-    Number(b.record.status === 'mistake') - Number(a.record.status === 'mistake') ||
+    Number(b.bookStatus === 'mistake') - Number(a.bookStatus === 'mistake') ||
     b.record.wrongCount - a.record.wrongCount ||
     b.question.stars - a.question.stars ||
     a.question.id.localeCompare(b.question.id),

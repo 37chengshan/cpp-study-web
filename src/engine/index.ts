@@ -1,5 +1,6 @@
 export {
-  filterQuestions, gradeChoiceQuestion, scoreCodingRubric, getMistakeQueue, getChapterProgress, validateQuestionBank,
+  filterQuestions, gradeChoiceQuestion, scoreCodingRubric, getMistakeBookStatus, getMistakeQueue,
+  getChapterProgress, validateQuestionBank,
 } from './quiz';
 export {
   FIXED_EXAM_DATE, FIXED_EXAM_TARGET_ISO, getExamCountdown, getDaysUntilExam,

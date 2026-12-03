@@ -64,9 +64,9 @@
    - ⑧ `CodeExecutionTracer`：支持**播放、暂停、单步前进/回退、倍速**的代码追踪器，代码当前行平滑高亮、右侧变量/内存实时跳变反馈、控制台逐行输出，覆盖多道 PPT 经典读程序例题。
 4. **沉浸式闭卷刷题、大题采分点自评、错题本与全真模拟卷**：
    - **全局「闭卷模式」一键开关**：开启后全站隐藏答案与解析，默认折叠、顺滑展开；
-   - **选择题**：自动判分、逐项解析、标注 PPT 原题出处或变式题标签；
-   - **程序实现类大题（仿闭卷手写 + 采分点自评）**：等宽缩进默写区 + 分级思路提示 + 展开标准答案 + **逐条采分点勾选清单**（如“判空边界”“释放旧堆内存”“基类虚析构”），按采分点自动算分并推荐归入「已掌握 / 错题本 / 待二刷」；
-   - **多维筛选与独立错题本**：按章节、题型（选择 / 编程大题）、来源（课件原题 / 高频变式）、考情星级、掌握状态实时筛选，提供纯净无答案自测视图；
+   - **选择题**：选项可在提交前更改或撤销，提交后自动判分、展示逐项解析，支持单题重做，标注 PPT 原题出处或变式题标签；
+   - **程序实现类大题（仿闭卷手写 + 采分点自评）**：等宽缩进默写区 + 分级思路提示 + 展开标准答案 + **逐条采分点勾选清单**（如“判空边界”“释放旧堆内存”“基类虚析构”），按采分点自动算分；单题重做清空当前草稿和自评；
+   - **多维筛选与独立错题本**：按章节、题型（选择 / 编程大题）、来源（课件原题 / 高频变式）、考情星级、掌握状态实时筛选，提供纯净无答案自测视图。日常刷题由用户决定是否入本，单题移出不清除答题记录；
    - **考前全真模拟卷（2 套）**：按真实考卷结构（选择题 + 6~8 道大题）组卷，支持计时、交卷采分汇总与错题一键入本。
 5. **20 天复习打卡路线图 + Local-First & Supabase 自动云同步**：
    - 完整 20 天冲刺排期（Day 1–12 吃透 C++ 核心与实验室，Day 13–16 攻克文件/并发/Socket/SQL 与速记模块，Day 17–20 模拟卷 + 错题清零），支持自定义考试日期；
@@ -147,7 +147,7 @@
   - `CodingQuestion`: `{ id, type: 'coding', chapterId, title, stem, starterCode?: string, hints: string[], modelAnswer: string, explanation: string, rubric: { id, text, points }[], pitfalls: string[], sourceTag, pptRef?: string, stars }`
   - `MockExamPaper`: `{ id, title, durationMinutes, choiceIds: string[], codingIds: string[] }`
 - **Progress / Sync (`src/types/progress.ts`)**：
-  - `StudyProgressState`: `{ version, updatedAt, examDate, completedSectionIds, checklistDoneIds, completedExerciseIds, questionRecords: Record<string, { status: 'unseen'|'mastered'|'mistake'|'review', wrongCount, lastDraft?, checkedRubricIds?, lastAnsweredAt }>, completedDays: number[], mockExamHistory: MockExamAttempt[] }`
+  - `StudyProgressState`: `{ version, updatedAt, examDate, completedSectionIds, checklistDoneIds, completedExerciseIds, questionRecords: Record<string, { status: 'unseen'|'mastered'|'mistake'|'review', wrongCount, lastSelectedOption?, lastDraft?, checkedRubricIds?, lastAnsweredAt, mistakeBook?: { checked, updatedAt } }>, completedDays: number[], mockExamHistory: MockExamAttempt[] }`。错题本收录独立按时间戳合并；旧记录缺少该字段时保留原有收录状态。
   - 云同步表 `study_sync_records (sync_key text primary key, payload jsonb not null, updated_at timestamptz not null)`，按 `updatedAt` 结合集合并集/最新答题记录做无损合并。
 
 ---

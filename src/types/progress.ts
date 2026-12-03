@@ -9,6 +9,7 @@ export interface QuestionProgressRecord {
   lastSelectedOption?: number;
   lastDraft?: string;
   checkedRubricIds?: string[];
+  mistakeBook?: ToggleTombstoneEntry;
   lastAnsweredAt: string;
 }
 

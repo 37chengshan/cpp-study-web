@@ -81,6 +81,20 @@ describe('题目与学习进度', () => {
     expect(getMistakeQueue(questions, records)).toEqual([fourth, first, third, second, sixth]);
   });
 
+  it('跨端保留手动移出，不让较新的作答或旧版错题状态重新加入', () => {
+    const local = progress({ questionRecords: {
+      [first.id]: record({ status: 'mistake', lastAnsweredAt: EARLIER, mistakeBook: { checked: false, updatedAt: LATER } }),
+    } });
+    const remote = progress({ questionRecords: {
+      [first.id]: record({ status: 'mistake', lastAnsweredAt: LATER, lastSelectedOption: 1, mistakeBook: { checked: true, updatedAt: EARLIER } }),
+      [second.id]: record({ status: 'review', lastAnsweredAt: EARLIER }),
+    } });
+    const merged = mergeProgressStates(local, remote);
+    expect(merged.questionRecords[first.id]).toMatchObject({ lastSelectedOption: 1, mistakeBook: { checked: false } });
+    expect(getMistakeQueue([first, second], merged.questionRecords)).toEqual([second]);
+    expect(filterQuestions([first, second], { status: 'mistake' }, merged.questionRecords)).toEqual([second]);
+  });
+
   it('完成度按本章小节、自检项和已掌握题数计算', () => {
     const state = progress({
       completedSectionIds: ['s1', 's1', 'other'], checklistDoneIds: ['a1'],

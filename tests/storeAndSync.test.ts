@@ -2,7 +2,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHOICE_QUESTIONS, CODING_QUESTIONS } from '../src/data/questions';
-import { FIXED_EXAM_DATE, getExamCountdown, parseProgressBackup, serializeProgressBackup } from '../src/engine';
+import { FIXED_EXAM_DATE, getExamCountdown, getMistakeQueue, parseProgressBackup, serializeProgressBackup } from '../src/engine';
 import {
   DEFAULT_PROGRESS_STATE, deriveSyncKey, getInitialSyncStatus, PROGRESS_STORAGE_KEY, StudyStoreProvider,
   SYNC_KEY_STORAGE_KEY, SYNC_PASSPHRASE_KEY, THEME_STORAGE_KEY, useStudyStore,
@@ -269,5 +269,40 @@ describe('StudyStoreProvider', () => {
     expect(store.state).toMatchObject({ ...DEFAULT_PROGRESS_STATE, updatedAt: expect.any(String), examDate: expect.any(String) });
     expect(JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY) ?? 'null').completedDays).toEqual([]);
     expect(document.documentElement.dataset.theme).toBe('light');
+  });
+
+  it('练习不自动入本，单题重做和移出错题本互不影响', () => {
+    mountStore();
+    const choice = CHOICE_QUESTIONS[0];
+    const coding = CODING_QUESTIONS[0];
+    const questions = [choice, coding];
+    const wrongOption = (choice.answerIndex + 1) % choice.options.length;
+    act(() => {
+      store.recordChoiceAnswer(choice, wrongOption);
+      store.saveCodingDraft(coding.id, 'draft');
+      store.recordCodingEvaluation(coding, []);
+      store.recordCodingEvaluation(coding, []);
+    });
+    expect(getMistakeQueue(questions, store.state.questionRecords)).toEqual([]);
+    expect(store.state.questionRecords[coding.id].wrongCount).toBe(1);
+
+    act(() => {
+      store.setMistakeBook(choice.id, true);
+      store.setMistakeBook(coding.id, true);
+      store.resetQuestionAttempt(choice.id);
+    });
+    expect(store.state.questionRecords[choice.id]).toMatchObject({ status: 'unseen', wrongCount: 1 });
+    expect(store.state.questionRecords[choice.id]).not.toHaveProperty('lastSelectedOption');
+    expect(getMistakeQueue(questions, store.state.questionRecords)).toHaveLength(2);
+
+    act(() => store.setMistakeBook(coding.id, false));
+    expect(getMistakeQueue(questions, store.state.questionRecords)).toEqual([choice]);
+    expect(store.state.questionRecords[coding.id]).toMatchObject({ lastDraft: 'draft', checkedRubricIds: [] });
+    act(() => store.resetQuestionAttempt(coding.id));
+    const restored = parseProgressBackup(store.exportBackupJson());
+    expect(restored.questionRecords[coding.id]).toMatchObject({ status: 'unseen', wrongCount: 1, mistakeBook: { checked: false } });
+    expect(restored.questionRecords[coding.id]).not.toHaveProperty('lastDraft');
+    expect(restored.questionRecords[coding.id]).not.toHaveProperty('checkedRubricIds');
+    expect(getMistakeQueue(questions, restored.questionRecords)).toEqual([choice]);
   });
 });

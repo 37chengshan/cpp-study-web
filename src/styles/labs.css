@@ -341,7 +341,7 @@
 .quiz-status-btn.is-success { --status-color: var(--success); }
 .quiz-status-btn.is-warn { --status-color: var(--state-warn); }
 .quiz-status-btn.is-danger { --status-color: var(--danger); }
-.lab-ctrl-btn.quiz-status-btn[aria-pressed="true"] { color: var(--semantic-ink); background-color: var(--status-color); border-color: var(--status-color); }
+.lab-ctrl-btn.quiz-status-btn:is([aria-pressed="true"], .is-saved) { color: var(--semantic-ink); background-color: var(--status-color); border-color: var(--status-color); }
 
 @media (max-width: 600px) {
   .labs-hub.page-wide { padding-top: 14px; }

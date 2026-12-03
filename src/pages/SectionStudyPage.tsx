@@ -439,7 +439,7 @@ export function SectionStudyPage() {
                 <span>配套自测：第 {chapter.order} 章共 {chapterQuestionCount} 道原题与闭卷大题</span>
               </h3>
               <p style={{ margin: '4px 0 0', fontSize: 13.5, color: 'var(--muted)' }}>
-                读完本章后直接进题库实战，选择题自动入错题本，编程大题逐条勾选采分点。
+                读完本章后直接进题库实战，选择题即时判分，编程大题逐条自评；需要复习的题可自行加入错题本。
               </p>
             </div>
             <Link to={`/quiz?chapter=${chapter.id}`} className="btn-primary">

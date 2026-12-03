@@ -13,6 +13,7 @@ import type {
   QuestionProgressRecord,
 } from '../../types';
 import { CodeBlock } from '../study';
+import { QuestionStatusActions } from './QuestionStatusActions';
 
 interface ChoiceQuestionCardProps {
   question: ChoiceQuestion;
@@ -20,6 +21,8 @@ interface ChoiceQuestionCardProps {
   closedBookMode: boolean;
   onAnswer: (selectedIndex: number) => void;
   onSetStatus?: (status: QuestionMasteryStatus) => void;
+  onSetMistakeBook?: (included: boolean) => void;
+  onResetAttempt?: () => void;
   mockMode?: boolean;
   selectedOption?: number;
   submitted?: boolean;
@@ -27,7 +30,7 @@ interface ChoiceQuestionCardProps {
 
 const OPTION_LABELS = ['A', 'B', 'C', 'D'] as const;
 
-function renderStatusPill(record?: QuestionProgressRecord) {
+function renderStatusPill(record?: QuestionProgressRecord, mockMode = false) {
   const status = record?.status ?? 'unseen';
   switch (status) {
     case 'mastered':
@@ -35,7 +38,7 @@ function renderStatusPill(record?: QuestionProgressRecord) {
     case 'mistake':
       return (
         <span className="tag-pill is-danger">
-          错题本
+          {mockMode ? '错题本' : '答错'}
           {record && record.wrongCount > 0 ? ` · 错 ${record.wrongCount} 次` : ''}
         </span>
       );
@@ -52,6 +55,8 @@ export function ChoiceQuestionCard({
   closedBookMode,
   onAnswer,
   onSetStatus,
+  onSetMistakeBook,
+  onResetAttempt,
   mockMode = false,
   selectedOption,
   submitted = false,
@@ -60,9 +65,11 @@ export function ChoiceQuestionCard({
     undefined
   );
   const [showExplanation, setShowExplanation] = useState<boolean>(false);
+  const [pendingOption, setPendingOption] = useState<number>();
 
   useEffect(() => {
     setSessionSelected(undefined);
+    setPendingOption(undefined);
     setShowExplanation(false);
   }, [question.id]);
 
@@ -77,7 +84,7 @@ export function ChoiceQuestionCard({
     ? selectedOption
     : closedBookMode
       ? sessionSelected
-      : (sessionSelected ?? record?.lastSelectedOption);
+      : record?.lastSelectedOption;
 
   const hasAnswered = effectiveSelected !== undefined;
   const revealCorrectness = mockMode ? submitted : hasAnswered;
@@ -90,14 +97,25 @@ export function ChoiceQuestionCard({
   const canRevealAnswerKey = !closedBookMode || showExplanation;
 
   const handleSelectOption = (idx: number) => {
-    if (mockMode && submitted) return;
-    if (!mockMode) {
-      setSessionSelected(idx);
-      if (!closedBookMode) {
-        setShowExplanation(true);
-      }
+    if (mockMode) {
+      if (!submitted) onAnswer(idx);
+    } else if (!hasAnswered) {
+      setPendingOption(idx);
     }
-    onAnswer(idx);
+  };
+
+  const submitAnswer = () => {
+    if (pendingOption === undefined || hasAnswered) return;
+    setSessionSelected(pendingOption);
+    setPendingOption(undefined);
+    onAnswer(pendingOption);
+  };
+
+  const resetAttempt = () => {
+    setPendingOption(undefined);
+    setSessionSelected(undefined);
+    setShowExplanation(false);
+    onResetAttempt?.();
   };
 
   return (
@@ -130,7 +148,7 @@ export function ChoiceQuestionCard({
         </div>
 
         <div className="quiz-card-tags">
-          {(!mockMode || submitted) && renderStatusPill(record)}
+          {(!mockMode || submitted) && renderStatusPill(record, mockMode)}
         </div>
       </div>
 
@@ -145,7 +163,7 @@ export function ChoiceQuestionCard({
 
       <div className="quiz-options-list" role="group" aria-label="选项列表">
         {question.options.map((optText, idx) => {
-          const isChosen = effectiveSelected === idx;
+          const isChosen = (effectiveSelected ?? pendingOption) === idx;
           const isAnswer = idx === question.answerIndex;
 
           let stateClass = '';
@@ -162,7 +180,7 @@ export function ChoiceQuestionCard({
               key={idx}
               type="button"
               className={`quiz-option-btn ${stateClass}`}
-              disabled={mockMode && submitted}
+              disabled={mockMode ? submitted : hasAnswered}
               aria-pressed={isChosen}
               onClick={() => handleSelectOption(idx)}
             >
@@ -185,6 +203,19 @@ export function ChoiceQuestionCard({
         })}
       </div>
 
+      {!mockMode && !hasAnswered && (
+        <div className="quiz-actions-row">
+          <div className="quiz-status-group">
+            <button type="button" className="btn-primary" disabled={pendingOption === undefined} onClick={submitAnswer}>
+              提交答案
+            </button>
+            {pendingOption !== undefined && (
+              <button type="button" className="btn-ghost" onClick={() => setPendingOption(undefined)}>撤销选择</button>
+            )}
+          </div>
+        </div>
+      )}
+
       {revealCorrectness && (
         <div
           className={`feedback-banner ${isCorrect ? 'is-success' : 'is-error'}`}
@@ -204,7 +235,7 @@ export function ChoiceQuestionCard({
             ) : (
               <span>
                 <strong>
-                  待纠正：选项 {OPTION_LABELS[effectiveSelected]} 有误，请再次思考或点击下方「展开答案与逐项解析」。
+                  待纠正：选项 {OPTION_LABELS[effectiveSelected]} 有误。可重做本题或查看解析。
                 </strong>
               </span>
             )
@@ -288,50 +319,22 @@ export function ChoiceQuestionCard({
         </div>
       )}
 
-      {(!mockMode || submitted) && onSetStatus && (
+      {(!mockMode || submitted) && (onSetStatus || onResetAttempt) && (
         <div className="quiz-actions-row">
-          {!mockMode && hasAnswered ? (
+          {!mockMode && hasAnswered && onResetAttempt ? (
             <button
               type="button"
               className="btn-ghost"
               style={{ minHeight: 32, padding: '4px 10px', fontSize: 13 }}
-              onClick={() => {
-                setSessionSelected(undefined);
-                setShowExplanation(false);
-              }}
+              onClick={resetAttempt}
             >
-              <RotateCcw size={13} /> 重做一次
+              <RotateCcw size={13} /> 重做本题
             </button>
           ) : (
             <span />
           )}
 
-          <div className="quiz-status-group">
-            <button
-              type="button"
-              className="lab-ctrl-btn quiz-status-btn is-success"
-              aria-pressed={record?.status === 'mastered'}
-              onClick={() => onSetStatus('mastered')}
-            >
-              {record?.status === 'mastered' && <span aria-hidden="true">✓ </span>}标为已掌握
-            </button>
-            <button
-              type="button"
-              className="lab-ctrl-btn quiz-status-btn is-warn"
-              aria-pressed={record?.status === 'review'}
-              onClick={() => onSetStatus('review')}
-            >
-              待复习
-            </button>
-            <button
-              type="button"
-              className="lab-ctrl-btn quiz-status-btn is-danger"
-              aria-pressed={record?.status === 'mistake'}
-              onClick={() => onSetStatus('mistake')}
-            >
-              加入错题本
-            </button>
-          </div>
+          {onSetStatus && <QuestionStatusActions record={record} onSetStatus={onSetStatus} onSetMistakeBook={onSetMistakeBook} />}
         </div>
       )}
     </article>

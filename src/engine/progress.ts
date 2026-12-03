@@ -125,6 +125,8 @@ function readRecord(value: unknown): QuestionProgressRecord {
       ? { lastDraft: read(record, 'lastDraft', isString) } : {}),
     ...(Object.hasOwn(record, 'checkedRubricIds')
       ? { checkedRubricIds: read(record, 'checkedRubricIds', isStringList) } : {}),
+    ...(Object.hasOwn(record, 'mistakeBook')
+      ? { mistakeBook: readToggleEntry(record.mistakeBook) } : {}),
   };
 }
 
@@ -216,7 +218,15 @@ export function mergeProgressStates(local: StudyProgressState, remote: StudyProg
       continue;
     }
     const newer = compareTimes(incoming.lastAnsweredAt, previous.lastAnsweredAt) > 0 ? incoming : previous;
-    records.set(id, { ...newer, wrongCount: Math.max(previous.wrongCount, incoming.wrongCount) });
+    const localBook = previous.mistakeBook;
+    const remoteBook = incoming.mistakeBook;
+    const mistakeBook = remoteBook && (!localBook || compareTimes(remoteBook.updatedAt, localBook.updatedAt) > 0)
+      ? remoteBook : localBook;
+    records.set(id, {
+      ...newer,
+      wrongCount: Math.max(previous.wrongCount, incoming.wrongCount),
+      ...(mistakeBook ? { mistakeBook } : {}),
+    });
   }
 
   const attempts = new Map<string, MockExamAttempt>();

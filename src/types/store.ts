@@ -37,6 +37,8 @@ export interface StudyStoreContextValue {
     overrideStatus?: Exclude<QuestionMasteryStatus, 'unseen'>
   ): RubricScoreResult;
   setQuestionStatus(questionId: string, status: QuestionMasteryStatus): void;
+  resetQuestionAttempt(questionId: string): void;
+  setMistakeBook(questionId: string, included: boolean): void;
   recordMockExamAttempt(
     attempt: Omit<MockExamAttempt, 'id' | 'submittedAt'>
   ): MockExamAttempt;

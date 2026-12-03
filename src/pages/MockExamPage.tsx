@@ -51,6 +51,7 @@ export function MockExamPage() {
     recordChoiceAnswer,
     saveCodingDraft,
     recordCodingEvaluation,
+    setMistakeBook,
     setQuestionStatus,
     recordMockExamAttempt,
   } = useStudyStore();
@@ -226,6 +227,7 @@ export function MockExamPage() {
         setQuestionStatus(q.id, finalStatus);
       }
       if (finalStatus === 'mistake' || finalStatus === 'review') {
+        setMistakeBook(q.id, true);
         mistakeQuestionIds.push(q.id);
       }
     }
@@ -240,6 +242,7 @@ export function MockExamPage() {
       const res = recordCodingEvaluation(q, checkedIds, override);
       const finalStatus = override ?? res.recommendedStatus;
       if (finalStatus === 'mistake' || finalStatus === 'review') {
+        setMistakeBook(q.id, true);
         mistakeQuestionIds.push(q.id);
       }
     }

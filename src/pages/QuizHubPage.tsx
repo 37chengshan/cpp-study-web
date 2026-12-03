@@ -11,7 +11,7 @@ import {
   CODING_QUESTIONS,
   getQuestionById,
 } from '../data/questions';
-import { filterQuestions } from '../engine';
+import { filterQuestions, getMistakeBookStatus } from '../engine';
 import { useStudyStore } from '../store';
 import type {
   ChapterId,
@@ -31,6 +31,8 @@ export function QuizHubPage() {
     saveCodingDraft,
     recordCodingEvaluation,
     setQuestionStatus,
+    resetQuestionAttempt,
+    setMistakeBook,
   } = useStudyStore();
 
   const focusQuestionId = searchParams.get('question');
@@ -82,8 +84,8 @@ export function QuizHubPage() {
     for (const q of ALL_QUESTIONS) {
       const s = state.questionRecords[q.id]?.status;
       if (s === 'mastered') mastered++;
-      else if (s === 'mistake') mistake++;
       else if (s === 'review') review++;
+      if (getMistakeBookStatus(state.questionRecords[q.id])) mistake++;
     }
     return { mastered, mistake, review };
   }, [state.questionRecords]);
@@ -145,14 +147,18 @@ export function QuizHubPage() {
 
         {focusedQuestion.type === 'choice' ? (
           <ChoiceQuestionCard
+            key={focusedQuestion.id}
             question={focusedQuestion}
             record={state.questionRecords[focusedQuestion.id]}
             closedBookMode={state.closedBookMode}
             onAnswer={(idx) => recordChoiceAnswer(focusedQuestion, idx)}
             onSetStatus={(st) => setQuestionStatus(focusedQuestion.id, st)}
+            onResetAttempt={() => resetQuestionAttempt(focusedQuestion.id)}
+            onSetMistakeBook={(included) => setMistakeBook(focusedQuestion.id, included)}
           />
         ) : (
           <CodingQuestionCard
+            key={focusedQuestion.id}
             question={focusedQuestion}
             record={state.questionRecords[focusedQuestion.id]}
             closedBookMode={state.closedBookMode}
@@ -161,6 +167,8 @@ export function QuizHubPage() {
               recordCodingEvaluation(focusedQuestion, checkedIds, override)
             }
             onSetStatus={(st) => setQuestionStatus(focusedQuestion.id, st)}
+            onResetAttempt={() => resetQuestionAttempt(focusedQuestion.id)}
+            onSetMistakeBook={(included) => setMistakeBook(focusedQuestion.id, included)}
           />
         )}
       </main>
@@ -181,7 +189,7 @@ export function QuizHubPage() {
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <span className="tag-pill is-success mono-num">已掌握 {stats.mastered}</span>
           <span className="tag-pill is-accent mono-num">待复习 {stats.review}</span>
-          <span className="tag-pill is-danger mono-num">错题 {stats.mistake}</span>
+          <span className="tag-pill is-danger mono-num">错题本 {stats.mistake}</span>
         </div>
       </div>
 
@@ -298,6 +306,8 @@ export function QuizHubPage() {
                 closedBookMode={state.closedBookMode}
                 onAnswer={(idx) => recordChoiceAnswer(question, idx)}
                 onSetStatus={(st) => setQuestionStatus(question.id, st)}
+                onResetAttempt={() => resetQuestionAttempt(question.id)}
+                onSetMistakeBook={(included) => setMistakeBook(question.id, included)}
               />
             ) : (
               <CodingQuestionCard
@@ -310,6 +320,8 @@ export function QuizHubPage() {
                   recordCodingEvaluation(question, checkedIds, override)
                 }
                 onSetStatus={(st) => setQuestionStatus(question.id, st)}
+                onResetAttempt={() => resetQuestionAttempt(question.id)}
+                onSetMistakeBook={(included) => setMistakeBook(question.id, included)}
               />
             )
           )}

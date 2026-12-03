@@ -17,6 +17,7 @@ import type {
   RubricScoreResult,
 } from '../../types';
 import { CodeBlock } from '../study';
+import { QuestionStatusActions } from './QuestionStatusActions';
 
 interface CodingQuestionCardProps {
   question: CodingQuestion;
@@ -28,22 +29,24 @@ interface CodingQuestionCardProps {
     overrideStatus?: Exclude<QuestionMasteryStatus, 'unseen'>
   ) => RubricScoreResult;
   onSetStatus?: (status: QuestionMasteryStatus) => void;
+  onSetMistakeBook?: (included: boolean) => void;
+  onResetAttempt?: () => void;
   mockMode?: boolean;
 }
 
 const STATUS_LABEL_MAP: Record<Exclude<QuestionMasteryStatus, 'unseen'>, string> = {
   mastered: '已掌握',
   review: '待复习',
-  mistake: '错题本',
+  mistake: '需再练',
 };
 
-function renderStatusPill(record?: QuestionProgressRecord) {
+function renderStatusPill(record?: QuestionProgressRecord, practiceMode = false) {
   const status = record?.status ?? 'unseen';
   switch (status) {
     case 'mastered':
       return <span className="tag-pill is-success">已掌握</span>;
     case 'mistake':
-      return <span className="tag-pill is-danger">错题本</span>;
+      return <span className="tag-pill is-danger">{practiceMode ? '需再练' : '错题本'}</span>;
     case 'review':
       return <span className="tag-pill is-accent">待复习</span>;
     default:
@@ -58,6 +61,8 @@ export function CodingQuestionCard({
   onSaveDraft,
   onEvaluate,
   onSetStatus,
+  onSetMistakeBook,
+  onResetAttempt,
   mockMode = false,
 }: CodingQuestionCardProps) {
   const [draft, setDraft] = useState<string>(record?.lastDraft ?? '');
@@ -139,6 +144,16 @@ export function CodingQuestionCard({
     setSavedResult(res);
   };
 
+  const resetAttempt = () => {
+    if (draft && !window.confirm('重做本题会清空本题草稿和自评，不会移出错题本。继续吗？')) return;
+    setDraft('');
+    setCheckedRubricIds([]);
+    setSavedResult(null);
+    setHintLevel(0);
+    setShowReference(false);
+    onResetAttempt?.();
+  };
+
   return (
     <article className="quiz-card">
       <div className="quiz-card-head">
@@ -170,7 +185,7 @@ export function CodingQuestionCard({
         </div>
 
         <div className="quiz-card-tags">
-          {!mockMode && renderStatusPill(record)}
+          {!mockMode && renderStatusPill(record, !!onSetMistakeBook)}
         </div>
       </div>
 
@@ -194,7 +209,11 @@ export function CodingQuestionCard({
               载入题干框架
             </button>
           )}
-          {draft.length > 0 && (
+          {onResetAttempt && (draft.length > 0 || record?.checkedRubricIds !== undefined || checkedRubricIds.length > 0 || hintLevel > 0 || showReference) ? (
+            <button type="button" className="lab-ctrl-btn" onClick={resetAttempt}>
+              <RotateCcw size={13} /> 重做本题
+            </button>
+          ) : !onResetAttempt && draft.length > 0 && (
             <button
               type="button"
               className="lab-ctrl-btn"
@@ -253,34 +272,7 @@ export function CodingQuestionCard({
               </button>
             </div>
 
-            {onSetStatus && (
-              <div className="quiz-status-group">
-                <button
-                  type="button"
-                  className="lab-ctrl-btn quiz-status-btn is-success"
-                  aria-pressed={record?.status === 'mastered'}
-                  onClick={() => onSetStatus('mastered')}
-                >
-                  {record?.status === 'mastered' && <span aria-hidden="true">✓ </span>}标为已掌握
-                </button>
-                <button
-                  type="button"
-                  className="lab-ctrl-btn quiz-status-btn is-warn"
-                  aria-pressed={record?.status === 'review'}
-                  onClick={() => onSetStatus('review')}
-                >
-                  待复习
-                </button>
-                <button
-                  type="button"
-                  className="lab-ctrl-btn quiz-status-btn is-danger"
-                  aria-pressed={record?.status === 'mistake'}
-                  onClick={() => onSetStatus('mistake')}
-                >
-                  加入错题本
-                </button>
-              </div>
-            )}
+            {onSetStatus && <QuestionStatusActions record={record} onSetStatus={onSetStatus} onSetMistakeBook={onSetMistakeBook} />}
           </div>
 
           {hintLevel > 0 && (
@@ -371,10 +363,10 @@ export function CodingQuestionCard({
                     style={{ minHeight: 36, padding: '7px 16px', fontSize: 13.5 }}
                     onClick={() => handleSaveEvaluation()}
                   >
-                    <Save size={14} /> 保存自评得分并自动归类
+                    <Save size={14} /> {onSetMistakeBook ? '保存自评得分' : '保存自评得分并自动归类'}
                   </button>
 
-                  <div className="quiz-status-group">
+                  {!onSetMistakeBook && <div className="quiz-status-group">
                     <button
                       type="button"
                       className="lab-ctrl-btn"
@@ -396,7 +388,7 @@ export function CodingQuestionCard({
                     >
                       放入错题本
                     </button>
-                  </div>
+                  </div>}
                 </div>
 
                 {savedResult && (
@@ -408,7 +400,7 @@ export function CodingQuestionCard({
                     }`}
                   >
                     已记录自评：<strong>{savedResult.earnedPoints}</strong> /{' '}
-                    {savedResult.totalPoints} 分（当前状态：
+                    {savedResult.totalPoints} 分（{onSetMistakeBook ? '自评建议' : '当前状态'}：
                     <strong>
                       {STATUS_LABEL_MAP[savedResult.recommendedStatus]}
                     </strong>

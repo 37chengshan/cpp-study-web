@@ -2,7 +2,8 @@ import {
   createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode,
 } from 'react';
 import {
-  gradeChoiceQuestion, mergeProgressStates, parseProgressBackup, scoreCodingRubric, serializeProgressBackup,
+  getMistakeBookStatus, gradeChoiceQuestion, mergeProgressStates, parseProgressBackup, scoreCodingRubric,
+  serializeProgressBackup,
 } from '../engine';
 import { createDefaultProgressState, isExamDate, parseProgressState } from '../engine/progress';
 import type { QuestionProgressRecord, StudyProgressState, StudyStoreContextValue } from '../types';
@@ -16,6 +17,8 @@ export const THEME_STORAGE_KEY = 'cpp-study-web:theme';
 export const DEFAULT_PROGRESS_STATE = createDefaultProgressState();
 const SYNC_DELAY_MS = 1_200;
 const SYNC_TIMEOUT_MS = 15_000;
+const NO_ANSWER_TIMESTAMP = new Date(0).toISOString();
+const LEGACY_BOOK_TIMESTAMP = new Date(1).toISOString();
 const StudyStoreContext = createContext<StudyStoreContextValue | null>(null);
 
 function readStorage(key: string): string | null {
@@ -220,7 +223,7 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
   }
 
   function updateQuestion(
-    id: string, update: (record: QuestionProgressRecord) => Partial<QuestionProgressRecord>,
+    id: string, update: (record: QuestionProgressRecord, now: string) => Omit<QuestionProgressRecord, 'lastAnsweredAt'>,
   ) {
     updateProgress((previous, now) => {
       const records = previous.questionRecords;
@@ -229,9 +232,15 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
         : { status: 'unseen' as const, wrongCount: 0, lastAnsweredAt: now };
       return {
         ...previous,
-        questionRecords: { ...records, [id]: { ...record, ...update(record), lastAnsweredAt: now } },
+        questionRecords: { ...records, [id]: { ...update(record, now), lastAnsweredAt: now } },
       };
     });
+  }
+
+  function retainedMistakeBook(record: QuestionProgressRecord) {
+    if (record.mistakeBook) return record.mistakeBook;
+    const checked = getMistakeBookStatus(record) !== undefined;
+    return { checked, updatedAt: checked ? LEGACY_BOOK_TIMESTAMP : NO_ANSWER_TIMESTAMP };
   }
 
   const value: StudyStoreContextValue = {
@@ -288,23 +297,42 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
       const { correct, recommendedStatus: status } = gradeChoiceQuestion(question, selectedIndex);
       if (!Number.isInteger(selectedIndex) || selectedIndex < 0 || selectedIndex > 3) return { correct, status };
       updateQuestion(question.id, (record) => ({
+        ...record, mistakeBook: retainedMistakeBook(record),
         status, wrongCount: record.wrongCount + Number(!correct),
         lastSelectedOption: selectedIndex,
       }));
       return { correct, status };
     },
-    saveCodingDraft: (id, lastDraft) => updateQuestion(id, () => ({ lastDraft })),
+    saveCodingDraft: (id, lastDraft) => updateQuestion(id, (record) => ({ ...record, lastDraft })),
     recordCodingEvaluation: (question, checkedRubricIds, overrideStatus) => {
       const checked = new Set(checkedRubricIds);
       const scoredIds = question.rubric.filter(({ id }) => checked.has(id)).map(({ id }) => id);
       const result = scoreCodingRubric(question, scoredIds);
       const status = overrideStatus ?? result.recommendedStatus;
       updateQuestion(question.id, (record) => ({
-        status, checkedRubricIds: scoredIds, wrongCount: record.wrongCount + Number(status === 'mistake'),
+        ...record, mistakeBook: retainedMistakeBook(record),
+        status, checkedRubricIds: scoredIds,
+        wrongCount: record.wrongCount + Number(status === 'mistake' && record.checkedRubricIds === undefined),
       }));
       return result;
     },
-    setQuestionStatus: (id, status) => updateQuestion(id, () => ({ status })),
+    setQuestionStatus: (id, status) => updateQuestion(id, (record) => ({
+      ...record, mistakeBook: retainedMistakeBook(record), status,
+    })),
+    resetQuestionAttempt: (id) => updateQuestion(id, (record) => ({
+      status: 'unseen', wrongCount: record.wrongCount, mistakeBook: retainedMistakeBook(record),
+    })),
+    setMistakeBook: (id, checked) => updateProgress((previous, now) => ({
+      ...previous,
+      questionRecords: {
+        ...previous.questionRecords,
+        [id]: {
+          ...(Object.hasOwn(previous.questionRecords, id) ? previous.questionRecords[id]
+            : { status: 'unseen' as const, wrongCount: 0, lastAnsweredAt: NO_ANSWER_TIMESTAMP }),
+          mistakeBook: { checked, updatedAt: now },
+        },
+      },
+    })),
     recordMockExamAttempt: (attempt) => {
       const submittedAt = nextTimestamp(current.current.updatedAt);
       const suffix = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
