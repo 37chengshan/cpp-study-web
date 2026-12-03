@@ -151,7 +151,7 @@ function AppShell() {
 
 export function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <StudyStoreProvider>
         <AppShell />
       </StudyStoreProvider>
