@@ -67,7 +67,7 @@ export function TopNav({
       <div className="topbar-inner">
         <NavLink to="/" className="brand-link" end>
           <BookOpen size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
-          <span>C++ 测控备考</span>
+          <span>C++复习（测控技术与仪器）</span>
         </NavLink>
 
         <nav className="nav-links segmented-track" aria-label="主导航" ref={navRef}>
