@@ -720,6 +720,10 @@
   margin-top: 12px;
 }
 
+.trap-scroll-hint {
+  display: none;
+}
+
 .trap-code-label {
   font-size: 12.5px;
   font-weight: 500;
@@ -1205,7 +1209,20 @@
   }
 
   .trap-compare-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .trap-scroll-hint {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .study-article :is(.trap-compare-grid, .code-card) pre {
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
   }
 
   .chapter-trigger {

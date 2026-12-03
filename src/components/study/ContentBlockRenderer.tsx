@@ -1,4 +1,4 @@
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight } from 'lucide-react';
 import type { ContentBlock } from '../../types';
 import { CodeBlock } from './CodeBlock';
 
@@ -80,6 +80,9 @@ export function ContentBlockRenderer({ blocks }: ContentBlockRendererProps) {
                 </p>
                 {(block.wrongCode || block.rightCode) && (
                   <div className="trap-compare-grid">
+                    <span className="trap-scroll-hint">
+                      <ArrowLeftRight size={14} aria-hidden="true" /> 长代码可左右滑动
+                    </span>
                     {block.wrongCode && (
                       <div>
                         <div className="trap-code-label is-wrong">常见误写</div>
