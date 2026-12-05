@@ -1,3 +1,4 @@
+import { ModuleTitle, type TitleSegment } from '../components/common/ModuleTitle';
 import { SegmentedTabs } from '../components/common/SegmentedTabs';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -9,6 +10,11 @@ import { CodeExecutionTracer, LabStage } from '../components/labs';
 import type { LabId } from '../types';
 
 type HubMode = 'labs' | 'tracers';
+
+const LABS_TITLE_SEGMENTS: TitleSegment[] = [
+  { text: '交互' },
+  { text: '原理实验室', em: true },
+];
 
 const labIndexLabels: Record<LabId, string> = {
   'pointer-memory': '指针与内存',
@@ -76,7 +82,7 @@ export function LabsHubPage() {
     <main className="page-wide labs-hub">
       <div className="band-header">
         <div>
-          <h1>交互原理实验室</h1>
+          <ModuleTitle variant="labs" segments={LABS_TITLE_SEGMENTS} />
           <p className="hub-intro">
             单步观察指针、内存、调用栈与网络如何随一行代码改变。
           </p>

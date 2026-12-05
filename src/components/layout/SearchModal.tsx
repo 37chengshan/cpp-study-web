@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Search, X } from 'lucide-react';
 import type { SearchHit } from '../../types';
+import { useAnimatedModal } from './useAnimatedModal';
 
 interface SearchModalProps {
   open: boolean;
@@ -20,25 +21,8 @@ const KIND_LABEL: Record<SearchHit['kind'], string> = {
 
 export function SearchModal({ open, onClose, onSearch }: SearchModalProps) {
   const [query, setQuery] = useState('');
-  const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
-
-  useEffect(() => {
-    if (!open) return;
-    const timer = window.setTimeout(() => {
-      inputRef.current?.focus();
-    }, 20);
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open, onClose]);
+  const { rendered, dialogProps, panelRef } = useAnimatedModal(open, onClose);
 
   const hits = useMemo(() => {
     const q = query.trim();
@@ -46,7 +30,7 @@ export function SearchModal({ open, onClose, onSearch }: SearchModalProps) {
     return onSearch(q).slice(0, 24);
   }, [query, onSearch]);
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   const handleSelectHit = (path: string) => {
     navigate(path);
@@ -54,16 +38,12 @@ export function SearchModal({ open, onClose, onSearch }: SearchModalProps) {
   };
 
   return (
-    <div
+    <dialog
       className="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
       aria-label="全局知识点与题库搜索"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      {...dialogProps}
     >
-      <div className="modal-panel">
+      <div ref={panelRef} className="modal-panel">
         <div className="modal-header">
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             <Search size={18} style={{ color: 'var(--accent)' }} />
@@ -81,7 +61,8 @@ export function SearchModal({ open, onClose, onSearch }: SearchModalProps) {
         </div>
 
         <input
-          ref={inputRef}
+          data-modal-initial-focus
+          aria-label="搜索关键词"
           type="search"
           className="text-input"
           style={{ width: '100%' }}
@@ -161,6 +142,6 @@ export function SearchModal({ open, onClose, onSearch }: SearchModalProps) {
           ))}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

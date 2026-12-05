@@ -17,6 +17,16 @@ export function prefersReducedMotion() {
   );
 }
 
+export function subscribeToMotionPreference(listener: () => void) {
+  const preference = window.matchMedia?.(reducedMotionQuery);
+  preference?.addEventListener('change', listener);
+  window.addEventListener(TWEAKS_EVENT, listener);
+  return () => {
+    preference?.removeEventListener('change', listener);
+    window.removeEventListener(TWEAKS_EVENT, listener);
+  };
+}
+
 export function useGsapContext<T extends Element>(
   scopeRef: RefObject<T>,
   setup: (scope: T, context: gsap.Context, reduced: boolean) => void,

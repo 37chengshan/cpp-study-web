@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   Cloud,
   CloudOff,
@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import type { CloudSyncStatus } from '../../types';
+import { useAnimatedModal } from './useAnimatedModal';
 
 interface CloudSyncModalProps {
   open: boolean;
@@ -47,20 +48,18 @@ export function CloudSyncModal({
   const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const [confirmReset, setConfirmReset] = useState(false);
+  const backupFileRef = useRef<HTMLInputElement>(null);
+  const { rendered, dialogProps, panelRef } = useAnimatedModal(open, onClose);
 
   useEffect(() => {
     if (!open) return;
     setSyncMsg(null);
     setBackupMsg(null);
     setConfirmReset(false);
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+    setShowPass(false);
+  }, [open]);
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   const handleConnect = async (e: FormEvent) => {
     e.preventDefault();
@@ -130,16 +129,12 @@ export function CloudSyncModal({
   };
 
   return (
-    <div
+    <dialog
       className="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
       aria-label="云端同步与本地备份"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      {...dialogProps}
     >
-      <div className="modal-panel">
+      <div ref={panelRef} className="modal-panel">
         <div className="modal-header">
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             {syncStatus.configured ? (
@@ -150,6 +145,7 @@ export function CloudSyncModal({
             <h2 style={{ fontSize: 20 }}>进度持久化与多设备同步</h2>
           </div>
           <button
+            data-modal-initial-focus
             type="button"
             className="btn-ghost"
             style={{ minHeight: 32, padding: '4px 10px' }}
@@ -234,6 +230,7 @@ export function CloudSyncModal({
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <div style={{ position: 'relative', flex: '1 1 220px' }}>
                   <input
+                    aria-label="个人云同步口令"
                     type={showPass ? 'text' : 'password'}
                     className="text-input"
                     style={{ width: '100%', paddingRight: 36 }}
@@ -294,18 +291,21 @@ export function CloudSyncModal({
               <Download size={14} /> 导出 JSON 备份
             </button>
 
-            <label
+            <button
+              type="button"
               className="btn-secondary"
-              style={{ minHeight: 36, padding: '7px 14px', fontSize: 13.5, cursor: 'pointer' }}
+              style={{ minHeight: 36, padding: '7px 14px', fontSize: 13.5 }}
+              onClick={() => backupFileRef.current?.click()}
             >
               <Upload size={14} /> 从文件导入
-              <input
-                type="file"
-                accept=".json,application/json"
-                onChange={handleImportFile}
-                style={{ display: 'none' }}
-              />
-            </label>
+            </button>
+            <input
+              ref={backupFileRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={handleImportFile}
+              hidden
+            />
 
             <button
               type="button"
@@ -321,6 +321,7 @@ export function CloudSyncModal({
             <div style={{ marginTop: 12 }}>
               <textarea
                 className="code-draft-area"
+                aria-label="备份 JSON 文本"
                 style={{ minHeight: 110 }}
                 value={importText}
                 placeholder='在此粘贴备份 JSON 文本（{"schema":"cpp-study-web-backup",...}）'
@@ -411,6 +412,6 @@ export function CloudSyncModal({
           </div>
         </section>
       </div>
-    </div>
+    </dialog>
   );
 }

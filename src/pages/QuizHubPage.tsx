@@ -1,3 +1,4 @@
+import { ModuleTitle, type TitleSegment } from '../components/common/ModuleTitle';
 import { SegmentedTabs } from '../components/common/SegmentedTabs';
 import { useRevealBatch } from '../utils/motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -22,6 +23,11 @@ import type {
 } from '../types';
 
 const PAGE_SIZE = 10;
+
+const QUIZ_TITLE_SEGMENTS: TitleSegment[] = [
+  { text: '闭卷题库与' },
+  { text: '自测中心', em: true },
+];
 
 export function QuizHubPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -179,7 +185,11 @@ export function QuizHubPage() {
     <main className="page-wide" ref={pageRef}>
       <div className="band-header">
         <div>
-          <h1 style={{ fontSize: 34, lineHeight: 1.25 }}>闭卷题库与自测中心</h1>
+          <ModuleTitle
+            variant="quiz"
+            style={{ fontSize: 34, lineHeight: 1.25 }}
+            segments={QUIZ_TITLE_SEGMENTS}
+          />
           <p style={{ margin: '8px 0 0', color: 'var(--muted)', maxWidth: '66ch' }}>
             共收录 {ALL_QUESTIONS.length} 题（{CHOICE_QUESTIONS.length} 道选择 +{' '}
             {CODING_QUESTIONS.length} 道手写编程大题），所有课件原题均标明出处页码。配合顶栏「闭卷模式」先手写再拆盲盒。

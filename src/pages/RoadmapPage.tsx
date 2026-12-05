@@ -1,3 +1,4 @@
+import { ModuleTitle, type TitleSegment } from '../components/common/ModuleTitle';
 import { SegmentedTabs } from '../components/common/SegmentedTabs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -16,6 +17,11 @@ import { useRevealBatch } from '../utils/motion';
 import type { RoadmapDay } from '../types';
 
 type PhaseFilter = 'all' | RoadmapDay['phase'];
+
+const ROADMAP_TITLE_SEGMENTS: TitleSegment[] = [
+  { text: '20 天考前' },
+  { text: '冲刺路线', em: true },
+];
 
 export function RoadmapPage() {
   const [searchParams] = useSearchParams();
@@ -56,7 +62,11 @@ export function RoadmapPage() {
       <section className="home-hero" style={{ paddingTop: 10 }}>
         <div className="hero-layout" style={{ alignItems: 'center' }}>
           <div>
-            <h1 style={{ fontSize: 34, lineHeight: 1.25 }}>20 天考前冲刺路线</h1>
+            <ModuleTitle
+              variant="roadmap"
+              style={{ fontSize: 34, lineHeight: 1.25 }}
+              segments={ROADMAP_TITLE_SEGMENTS}
+            />
             <p style={{ margin: '10px 0 18px', color: 'var(--muted)', maxWidth: '60ch' }}>
               前 12 天每日精读一章并打通关键实验，第 13–16 天集中死磕链表、深拷贝、多态、线程池与 SQL 编程大题，第 17–20 天闭卷模考加错题清零。
             </p>

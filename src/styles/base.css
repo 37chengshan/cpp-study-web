@@ -83,6 +83,54 @@ a:hover {
 }
 }
 
+a:is(
+  .btn-primary,
+  .btn-secondary,
+  .btn-ghost,
+  .icon-pill-btn,
+  .editorial-lab-pill,
+  .lab-ctrl-btn,
+  .lab-tab-btn,
+  .hub-selector-chip,
+  .tag-pill,
+  .nav-link,
+  .brand-link,
+  .toc-section-link,
+  .study-nav-card
+),
+a:is(
+  .btn-primary,
+  .btn-secondary,
+  .btn-ghost,
+  .icon-pill-btn,
+  .editorial-lab-pill,
+  .lab-ctrl-btn,
+  .lab-tab-btn,
+  .hub-selector-chip,
+  .tag-pill,
+  .nav-link,
+  .brand-link,
+  .toc-section-link,
+  .study-nav-card
+):hover,
+a:is(
+  .btn-primary,
+  .btn-secondary,
+  .btn-ghost,
+  .icon-pill-btn,
+  .editorial-lab-pill,
+  .lab-ctrl-btn,
+  .lab-tab-btn,
+  .hub-selector-chip,
+  .tag-pill,
+  .nav-link,
+  .brand-link,
+  .toc-section-link,
+  .study-nav-card
+):focus-visible {
+  text-decoration: none;
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;

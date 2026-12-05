@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SegmentedTabs } from '../common/SegmentedTabs';
 import { CHAPTERS } from '../../data/chapters';
 import { ALL_QUESTIONS } from '../../data/questions';
@@ -27,6 +27,12 @@ interface ChapterPoint {
   pptSummary: string;
 }
 
+interface HoverState {
+  idx: number | null;
+  anchorIdx: number;
+  snap: boolean;
+}
+
 function buildSmoothPath(coords: Array<{ x: number; y: number }>): string {
   if (coords.length === 0) return '';
   if (coords.length === 1) return `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)}`;
@@ -35,13 +41,14 @@ function buildSmoothPath(coords: Array<{ x: number; y: number }>): string {
     const p0 = coords[Math.max(0, i - 1)];
     const p1 = coords[i];
     const p2 = coords[i + 1];
-    const p3 = coords[Math.min(coords.length - 1, i + 2)];
+    const p3 = Math.min(coords.length - 1, i + 2);
+    const pt3 = coords[p3];
     const loY = Math.min(p1.y, p2.y);
     const hiY = Math.max(p1.y, p2.y);
     const cp1x = p1.x + (p2.x - p0.x) / 6;
     const cp1y = Math.max(loY, Math.min(hiY, p1.y + (p2.y - p0.y) / 6));
-    const cp2x = p2.x - (p3.x - p1.x) / 6;
-    const cp2y = Math.max(loY, Math.min(hiY, p2.y - (p3.y - p1.y) / 6));
+    const cp2x = p2.x - (pt3.x - p1.x) / 6;
+    const cp2y = Math.max(loY, Math.min(hiY, p2.y - (pt3.y - p1.y) / 6));
     d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
   }
   return d;
@@ -54,12 +61,18 @@ export function ChapterWeightChart({
 }: ChapterWeightChartProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
+  const pointerIdx = useRef<number | null>(null);
+  const focusIdx = useRef<number | null>(null);
   const [width, setWidth] = useState(760);
   const [metric, setMetric] = useState<ChartMetricMode>('weight');
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-  const [tipLeft, setTipLeft] = useState(0);
+  const [hoverState, setHoverState] = useState<HoverState>({
+    idx: null,
+    anchorIdx: 0,
+    snap: true,
+  });
+  const [tipPos, setTipPos] = useState({ x: 0, y: 0 });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
     const measure = () => {
@@ -128,23 +141,49 @@ export function ChapterWeightChart({
   const totalSectionsAll = points.reduce((s, p) => s + p.totalSections, 0);
   const totalMastered = points.reduce((s, p) => s + p.masteredQuestions, 0);
 
-  const activePoint = hoverIdx !== null ? points[hoverIdx] : null;
-  const activeCoord = hoverIdx !== null ? coords[hoverIdx] : null;
+  const safeIdx = Math.max(0, Math.min(points.length - 1, hoverState.anchorIdx));
+  const anchorPoint = points[safeIdx];
+  const anchorCoord = coords[safeIdx];
+  const isHoverVisible = hoverState.idx !== null;
 
   useLayoutEffect(() => {
-    if (!activeCoord || !tooltipRef.current) return;
+    if (!anchorCoord || !tooltipRef.current) return;
     const tipWidth = tooltipRef.current.offsetWidth;
-    const centered = activeCoord.x - tipWidth / 2;
-    setTipLeft(Math.max(0, Math.min(Math.max(0, width - tipWidth), centered)));
-  }, [activeCoord?.x, activePoint?.chapterId, metric, width]);
+    const tipHeight = tooltipRef.current.offsetHeight;
+    const clampedX = Math.max(4, Math.min(width - tipWidth - 4, anchorCoord.x - tipWidth / 2));
+    const placeBelow = anchorCoord.y < M.t + plotH * 0.48;
+    const targetY = placeBelow ? anchorCoord.y + 14 : anchorCoord.y - tipHeight - 12;
+    const clampedY = Math.max(8, Math.min(H - tipHeight - 8, targetY));
+    setTipPos({ x: clampedX, y: clampedY });
+  }, [anchorCoord?.x, anchorCoord?.y, anchorPoint, width, H, plotH, M.t]);
+
+  const activateChapter = (nextIdx: number | null) => {
+    setHoverState((prev) => {
+      if (prev.idx === nextIdx) return prev;
+      if (nextIdx === null) return { ...prev, idx: null };
+      return {
+        idx: nextIdx,
+        anchorIdx: nextIdx,
+        snap: prev.idx === null,
+      };
+    });
+  };
+
+  const clearPointer = () => {
+    pointerIdx.current = null;
+    activateChapter(focusIdx.current);
+  };
 
   const handleSvgPointer = (clientX: number, svgEl: SVGSVGElement) => {
     const rect = svgEl.getBoundingClientRect();
     const svgX = ((clientX - rect.left) / Math.max(1, rect.width)) * width;
     const ratio = (svgX - M.l) / Math.max(1, plotW);
     const idx = Math.max(0, Math.min(points.length - 1, Math.round(ratio * (points.length - 1))));
-    setHoverIdx(idx);
+    pointerIdx.current = idx;
+    activateChapter(idx);
   };
+
+  const glideClass = `${isHoverVisible ? 'is-visible' : ''} ${hoverState.snap ? 'is-snap' : ''}`;
 
   return (
     <div className="weight-chart-shell">
@@ -176,10 +215,12 @@ export function ChapterWeightChart({
           viewBox={`0 0 ${width} ${H}`}
           width={width}
           height={H}
-          role="img"
+          role="group"
           aria-label="全书 12 章考频权重与掌握度交互曲线图"
+          onPointerEnter={(e) => handleSvgPointer(e.clientX, e.currentTarget)}
           onPointerMove={(e) => handleSvgPointer(e.clientX, e.currentTarget)}
-          onPointerLeave={() => setHoverIdx(null)}
+          onPointerLeave={clearPointer}
+          onPointerCancel={clearPointer}
         >
           <defs>
             <linearGradient id="cpp-chart-fill" x1="0" y1="0" x2="0" y2="1">
@@ -206,36 +247,65 @@ export function ChapterWeightChart({
           {areaPath && <path d={areaPath} fill="url(#cpp-chart-fill)" />}
           {linePath && <path d={linePath} className="chart-curve-line" />}
 
-          {activeCoord && (
-            <line
-              x1={activeCoord.x}
-              x2={activeCoord.x}
-              y1={M.t}
-              y2={M.t + plotH}
-              className="chart-crosshair"
-            />
+          {anchorCoord && (
+            <>
+              <line
+                x1={0}
+                x2={0}
+                y1={M.t}
+                y2={M.t + plotH}
+                className={`chart-crosshair ${glideClass}`}
+                style={{ transform: `translateX(${anchorCoord.x.toFixed(1)}px)` }}
+              />
+              <circle
+                cx={0}
+                cy={0}
+                r={9.5}
+                className={`chart-active-ring ${glideClass}`}
+                style={{
+                  transform: `translate(${anchorCoord.x.toFixed(1)}px, ${anchorCoord.y.toFixed(1)}px)`,
+                }}
+              />
+            </>
           )}
 
           {points.map((pt, idx) => {
             const c = coords[idx];
             const isFiveStar = pt.examWeight === 5;
-            const isHovered = hoverIdx === idx;
+            const isHovered = hoverState.idx === idx;
             return (
               <g key={pt.chapterId}>
-                <text x={c.x} y={H - 12} textAnchor="middle" className="chart-axis-text">
+                <text
+                  x={c.x}
+                  y={H - 12}
+                  textAnchor="middle"
+                  className={`chart-axis-text ${isHovered ? 'is-active' : ''}`}
+                >
                   {String(pt.order).padStart(2, '0')}
                 </text>
                 <circle
                   cx={c.x}
                   cy={c.y}
-                  r={isHovered ? 6 : isFiveStar ? 4.8 : 3.4}
+                  r={isFiveStar ? 4.8 : 3.6}
+                  style={{ transformOrigin: `${c.x.toFixed(1)}px ${c.y.toFixed(1)}px` }}
                   className={`chart-node ${isFiveStar ? 'is-core' : ''} ${isHovered ? 'is-active' : ''}`}
                   role="button"
                   tabIndex={0}
                   aria-label={`第 ${pt.order} 章 ${pt.fullTitle}，考频 ${pt.examWeight} 星，掌握度 ${pt.masteryPct}%`}
-                  onFocus={() => setHoverIdx(idx)}
+                  onFocus={() => {
+                    focusIdx.current = idx;
+                    activateChapter(idx);
+                  }}
+                  onBlur={() => {
+                    focusIdx.current = null;
+                    activateChapter(pointerIdx.current);
+                  }}
                   onClick={() => onSelectChapter(pt.chapterId, pt.firstSectionId)}
                   onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      activateChapter(null);
+                      return;
+                    }
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
                       onSelectChapter(pt.chapterId, pt.firstSectionId);
@@ -247,28 +317,26 @@ export function ChapterWeightChart({
           })}
         </svg>
 
-        {activePoint && activeCoord && (() => {
-          const placeBelow = activeCoord.y < M.t + plotH * 0.48;
-          return (
-            <div
-              ref={tooltipRef}
-              className="chart-tooltip"
-              style={{
-                left: `${tipLeft}px`,
-                top: `${placeBelow ? activeCoord.y + 14 : Math.max(8, activeCoord.y - 12)}px`,
-                transform: placeBelow ? 'none' : 'translateY(-100%)',
-              }}
-            >
-              <strong className="chart-tooltip-title">
-                第 {String(activePoint.order).padStart(2, '0')} 章 · {activePoint.fullTitle}
-              </strong>
-              <span className="mono-num">
-                {activePoint.examWeight}★ 权重 · 精读 {activePoint.doneSections}/{activePoint.totalSections} · 掌握{' '}
-                {activePoint.masteryPct}%
-              </span>
-            </div>
-          );
-        })()}
+        {anchorPoint && (
+          <div
+            ref={tooltipRef}
+            className={`chart-tooltip ${glideClass}`}
+            aria-hidden={!isHoverVisible}
+            style={{
+              left: 0,
+              top: 0,
+              transform: `translate3d(${tipPos.x.toFixed(1)}px, ${tipPos.y.toFixed(1)}px, 0)`,
+            }}
+          >
+            <strong className="chart-tooltip-title">
+              第 {String(anchorPoint.order).padStart(2, '0')} 章 · {anchorPoint.fullTitle}
+            </strong>
+            <span className="mono-num">
+              {anchorPoint.examWeight}★ 权重 · 精读 {anchorPoint.doneSections}/{anchorPoint.totalSections} ·{' '}
+              <span className="chart-tooltip-mastery">掌握 {anchorPoint.masteryPct}%</span>
+            </span>
+          </div>
+        )}
       </div>
 
       <div className="editorial-stats">

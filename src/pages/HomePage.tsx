@@ -14,6 +14,7 @@ import { SegmentedTabs } from '../components/common/SegmentedTabs';
 import {
   ChapterWeightChart,
   HeroParticleCanvas,
+  PinyinHeading,
   ScrambleHeading,
   type ScrambleSegment,
 } from '../components/home';
@@ -34,11 +35,6 @@ type GridColumns = 1 | 2;
 
 const RESUMABLE_PREFIXES = ['/study', '/labs', '/quiz', '/mistakes', '/mock', '/roadmap'];
 const FIRST_STUDY_PATH = `/study/${CHAPTERS[0].id}/${CHAPTERS[0].sections[0].id}`;
-
-const HERO_SCRAMBLE_SEGMENTS: ScrambleSegment[] = [
-  { text: '读懂机制，' },
-  { text: '写对 C++ 大题。', em: true, className: 'keep-together', breakBefore: true },
-];
 const CHART_SCRAMBLE_SEGMENTS: ScrambleSegment[] = [
   { text: '十二章里，考频的' },
   { text: '起伏', em: true },
@@ -256,24 +252,22 @@ export function HomePage() {
       {/* 01 · Interactive Particle Editorial Hero */}
       <section className="editorial-hero" aria-label="备考工作台概览">
         <div className="editorial-masthead mono-num">
-          <span>
-            <b>No.01</b> — 《测控软件设计基础（C++）》闭卷备考
+          <span className="editorial-masthead-title">
+            <span className="editorial-dot" aria-hidden="true" />
+            <span>《测控软件设计基础（C++）》闭卷备考</span>
           </span>
           <span className="editorial-masthead-mid">12 章精读 · 7 实验台 · 89 道题（62 课件原题）</span>
-          <span className="editorial-beacon">
-            <span className="editorial-dot" aria-hidden="true" />
-            <span>指针扰动 · 点击爆散</span>
-          </span>
         </div>
 
         <HeroParticleCanvas />
 
         <div className="editorial-hero-foot">
+          <div className="editorial-idx" aria-hidden="true">
+            01
+          </div>
           <div className="editorial-hero-copy">
-            <ScrambleHeading
-              as="h1"
+            <PinyinHeading
               className="hero-title editorial-hero-title"
-              segments={HERO_SCRAMBLE_SEGMENTS}
               trailing={
                 <span className="editorial-latin-sub">
                   Pointers, Memory, Polymorphism — every line on purpose.
@@ -533,7 +527,9 @@ export function HomePage() {
         </div>
 
         <div className="editorial-finale">
-          <p className="editorial-kicker mono-num">05 — 下一步 · 打开任意实验台或题库</p>
+          <p className="editorial-kicker mono-num">
+            <span className="editorial-finale-idx">05</span> — 下一步 · 打开任意实验台或题库
+          </p>
           <ScrambleHeading text="把每一行手写代码，写进采分点里。" />
           <div className="editorial-lab-pills">
             {LABS_META.map((lab) => (

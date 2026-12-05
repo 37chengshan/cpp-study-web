@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, BookOpen, CheckCircle2 } from 'lucide-react';
+import { ModuleTitle, type TitleSegment } from '../components/common/ModuleTitle';
 import { ChoiceQuestionCard, CodingQuestionCard } from '../components/quiz';
 import { CHAPTERS, getChapterById } from '../data/chapters';
 import { ALL_QUESTIONS, getMockPaperById } from '../data/questions';
@@ -9,6 +10,11 @@ import { useStudyStore } from '../store';
 import type { ChapterId } from '../types';
 
 type MistakeScope = 'all' | 'mistake' | 'review';
+
+const MISTAKES_TITLE_SEGMENTS: TitleSegment[] = [
+  { text: '错题本与' },
+  { text: '二刷队列', em: true },
+];
 
 export function MistakeBookPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -71,7 +77,11 @@ export function MistakeBookPage() {
     <main className="page-wide">
       <div className="band-header">
         <div>
-          <h1 style={{ fontSize: 34, lineHeight: 1.25 }}>错题本与二刷队列</h1>
+          <ModuleTitle
+            variant="mistakes"
+            style={{ fontSize: 34, lineHeight: 1.25 }}
+            segments={MISTAKES_TITLE_SEGMENTS}
+          />
           <p style={{ margin: '8px 0 0', color: 'var(--muted)', maxWidth: '64ch' }}>
             按「错题状态 → 错误次数 → 考频星级」排序。重做不会改变收录，点击单题的「移出错题本」即可移除，答题记录会保留。
           </p>

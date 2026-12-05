@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { useSegmentIndicator } from '../common/SegmentedTabs';
 import { NavLink } from 'react-router-dom';
 import {
@@ -12,6 +12,7 @@ import {
   Sun,
 } from 'lucide-react';
 import type { CloudSyncStatus, ThemeMode } from '../../types';
+import type { TopNavPath } from '../../utils/navDirection';
 
 interface TopNavProps {
   theme: ThemeMode;
@@ -22,6 +23,8 @@ interface TopNavProps {
   onToggleClosedBook: () => void;
   onOpenSearch: () => void;
   onOpenSync: () => void;
+  onNavigateTab?: (to: TopNavPath, e: MouseEvent<HTMLAnchorElement>) => void;
+  onPrefetchTab?: (to: TopNavPath) => void;
 }
 
 export function TopNav({
@@ -33,13 +36,24 @@ export function TopNav({
   onToggleClosedBook,
   onOpenSearch,
   onOpenSync,
+  onNavigateTab,
+  onPrefetchTab,
 }: TopNavProps) {
   const topbarRef = useRef<HTMLElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const syncScroll = () => setScrolled(window.scrollY > 4);
+    syncScroll();
+    window.addEventListener('scroll', syncScroll, { passive: true });
+    return () => window.removeEventListener('scroll', syncScroll);
+  }, []);
   useLayoutEffect(() => {
     const header = topbarRef.current;
     if (!header) return;
     const root = document.documentElement;
-    const measure = () => root.style.setProperty('--topbar-height', `${header.offsetHeight}px`);
+    const measure = () =>
+      root.style.setProperty('--topbar-height', `${header.getBoundingClientRect().height}px`);
     const observer = new ResizeObserver(measure);
     observer.observe(header);
     measure();
@@ -62,26 +76,32 @@ export function TopNav({
           ? '云同步'
           : '备份/同步';
 
+  const tabBind = (to: TopNavPath) => ({
+    onClick: (e: MouseEvent<HTMLAnchorElement>) => onNavigateTab?.(to, e),
+    onMouseEnter: () => onPrefetchTab?.(to),
+    onFocus: () => onPrefetchTab?.(to),
+  });
+
   return (
-    <header className="topbar" ref={topbarRef}>
+    <header className={`topbar ${scrolled ? 'is-scrolled' : ''}`} ref={topbarRef}>
       <div className="topbar-inner">
-        <NavLink to="/" className="brand-link" end>
+        <NavLink to="/" className="brand-link" end {...tabBind('/')}>
           <BookOpen size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
           <span>C++复习（测控技术与仪器）</span>
         </NavLink>
 
         <nav className="nav-links segmented-track" aria-label="主导航" ref={navRef}>
           <span className="segment-indicator" aria-hidden="true" />
-          <NavLink to="/" end className={navClass}>
+          <NavLink to="/" end className={navClass} {...tabBind('/')}>
             课程总览
           </NavLink>
-          <NavLink to="/labs" className={navClass}>
+          <NavLink to="/labs" className={navClass} {...tabBind('/labs')}>
             交互实验室
           </NavLink>
-          <NavLink to="/quiz" className={navClass}>
+          <NavLink to="/quiz" className={navClass} {...tabBind('/quiz')}>
             刷题自测
           </NavLink>
-          <NavLink to="/mistakes" className={navClass}>
+          <NavLink to="/mistakes" className={navClass} {...tabBind('/mistakes')}>
             <span>错题本</span>
             {mistakeCount > 0 && (
               <span className="tag-pill is-accent mono-num" style={{ padding: '0 7px' }}>
@@ -89,10 +109,10 @@ export function TopNav({
               </span>
             )}
           </NavLink>
-          <NavLink to="/mock" className={navClass}>
+          <NavLink to="/mock" className={navClass} {...tabBind('/mock')}>
             模拟卷
           </NavLink>
-          <NavLink to="/roadmap" className={navClass}>
+          <NavLink to="/roadmap" className={navClass} {...tabBind('/roadmap')}>
             20 天路线
           </NavLink>
         </nav>
@@ -115,6 +135,7 @@ export function TopNav({
             className={`icon-pill-btn ${closedBookMode ? 'is-active' : ''}`}
             onClick={onToggleClosedBook}
             aria-pressed={closedBookMode}
+            aria-label="闭卷模式"
             title="开启闭卷模式：先隐藏历史作答、代码模板与解析，先自己写完再揭晓"
           >
             {closedBookMode ? <EyeOff size={14} /> : <Eye size={14} />}
@@ -125,6 +146,7 @@ export function TopNav({
             type="button"
             className={`icon-pill-btn ${syncStatus.connected ? 'is-active' : ''}`}
             onClick={onOpenSync}
+            aria-label={syncLabel}
             title="云同步口令与本地 JSON 备份"
           >
             {syncStatus.configured || syncStatus.connected ? (

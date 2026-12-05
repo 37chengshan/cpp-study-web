@@ -1,3 +1,4 @@
+import { ModuleTitle, type TitleSegment } from '../components/common/ModuleTitle';
 import { SegmentedTabs } from '../components/common/SegmentedTabs';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -27,6 +28,11 @@ import type {
   QuestionMasteryStatus,
   QuestionProgressRecord,
 } from '../types';
+
+const MOCK_TITLE_SEGMENTS: TitleSegment[] = [
+  { text: '闭卷全真' },
+  { text: '模拟卷大厅', em: true },
+];
 
 type ExamPhase = 'select' | 'taking' | 'grading' | 'summary';
 
@@ -269,7 +275,11 @@ export function MockExamPage() {
       <main className="page-wide">
         <div className="band-header">
           <div>
-            <h1 style={{ fontSize: 34, lineHeight: 1.25 }}>闭卷全真模拟卷大厅</h1>
+            <ModuleTitle
+              variant="mock"
+              style={{ fontSize: 34, lineHeight: 1.25 }}
+              segments={MOCK_TITLE_SEGMENTS}
+            />
             <p style={{ margin: '8px 0 0', color: 'var(--muted)', maxWidth: '64ch' }}>
               严格按期末题型结构组卷：15 道闭卷概念/读程序选择（30 分）+ 6 道手写 C++/SQL 大题（70 分），120 分钟计时。每场开考独立隔离草稿，交卷归档后将失分与未答题目同步写入错题本。
             </p>
