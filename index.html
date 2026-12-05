@@ -8,14 +8,14 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;500;600;900&display=swap"
       rel="stylesheet"
       media="print"
       onload="this.media='all'"
     />
     <noscript>
       <link
-        href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;500;600&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@400;500;600;900&display=swap"
         rel="stylesheet"
       />
     </noscript>
@@ -30,6 +30,16 @@
                 ? 'dark'
                 : 'light';
           document.documentElement.dataset.theme = theme;
+          var rawTweaks = localStorage.getItem('cpp-study-web:tweaks');
+          if (rawTweaks) {
+            var tweaks = JSON.parse(rawTweaks);
+            if (tweaks && (tweaks.accent === 'indigo' || tweaks.accent === 'pine' || tweaks.accent === 'amber')) {
+              document.documentElement.dataset.accent = tweaks.accent;
+            }
+            if (tweaks && tweaks.motion === 'off') {
+              document.documentElement.dataset.motion = 'reduced';
+            }
+          }
         } catch (e) {
           document.documentElement.dataset.theme = 'light';
         }

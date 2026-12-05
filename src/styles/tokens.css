@@ -23,15 +23,23 @@
   --shadow-card-hover: inset 0 1px var(--border-highlight), 0 8px 20px #513C2422;
   --shadow-active-pill: inset 0 1px var(--border-highlight), 0 1px 3px #513C2424;
   --semantic-ink: #FFFDF8;
-  --accent-fill: #B34F2E;
-  --on-accent: #FFFDF8;
   --state-warn: #885716;
+  --ink-hairline: color-mix(in srgb, var(--ink) 16%, transparent);
+  --dot-grid: color-mix(in srgb, var(--ink) 20%, transparent);
 
-  /* Accent (Restrained Terracotta) */
-  --accent: #C6613F;
-  --accent-soft: #D97757;
-  --accent-tint: rgba(198, 97, 63, 0.1);
-  --accent-tint-strong: rgba(198, 97, 63, 0.18);
+  /* Accent (Default: Restrained Vermilion / Terracotta, WCAG AA Verified) */
+  --accent: #B54224;
+  --accent-soft: #D96545;
+  --accent-fill: #AD3F22;
+  --on-accent: #FFFDF8;
+  --accent-tint: color-mix(in srgb, var(--accent) 11%, transparent);
+  --accent-tint-strong: color-mix(in srgb, var(--accent) 19%, transparent);
+
+  /* Palette Swatch Reference Colors for Tweaks UI */
+  --swatch-vermilion: #B54224;
+  --swatch-indigo: #2C4E94;
+  --swatch-pine: #236348;
+  --swatch-amber: #804F08;
 
   /* Semantic Feedback (Muted Warm Botanical & Ochre) */
   --success: #3D6B4F;
@@ -43,6 +51,7 @@
 
   /* Typography */
   --serif: "Newsreader", "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif;
+  --latin: "Newsreader", Georgia, serif;
   --sans: "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "Noto Sans SC", "Cascadia Mono", monospace;
 
@@ -86,10 +95,14 @@
     --muted: #A5A297;
     --line: #3A3833;
     --line-strong: #4B4842;
-    --accent: #E0896A;
-    --accent-soft: #E5987C;
-    --accent-tint: rgba(224, 137, 106, 0.14);
-    --accent-tint-strong: rgba(224, 137, 106, 0.24);
+    --accent: #E88B6C;
+    --accent-soft: #EEA085;
+    --accent-tint: color-mix(in srgb, var(--accent) 15%, transparent);
+    --accent-tint-strong: color-mix(in srgb, var(--accent) 25%, transparent);
+    --swatch-vermilion: #E88B6C;
+    --swatch-indigo: #82A8F0;
+    --swatch-pine: #7CC4A0;
+    --swatch-amber: #E2AE58;
     --success: #73A887;
     --success-bg: rgba(115, 168, 135, 0.15);
     --danger: #E07A6A;
@@ -119,10 +132,14 @@
   --muted: #A5A297;
   --line: #3A3833;
   --line-strong: #4B4842;
-  --accent: #E0896A;
-  --accent-soft: #E5987C;
-  --accent-tint: rgba(224, 137, 106, 0.14);
-  --accent-tint-strong: rgba(224, 137, 106, 0.24);
+  --accent: #E88B6C;
+  --accent-soft: #EEA085;
+  --accent-tint: color-mix(in srgb, var(--accent) 15%, transparent);
+  --accent-tint-strong: color-mix(in srgb, var(--accent) 25%, transparent);
+  --swatch-vermilion: #E88B6C;
+  --swatch-indigo: #82A8F0;
+  --swatch-pine: #7CC4A0;
+  --swatch-amber: #E2AE58;
   --success: #73A887;
   --success-bg: rgba(115, 168, 135, 0.15);
   --danger: #E07A6A;
@@ -131,4 +148,64 @@
   --warn-bg: rgba(212, 158, 84, 0.15);
   --shadow-soft: 0 8px 28px rgba(0, 0, 0, 0.24);
   --shadow-popover: 0 18px 48px rgba(0, 0, 0, 0.42);
+}
+
+/* Custom Editorial Accents (Indigo, Pine, Amber) · Verified WCAG AA */
+:root[data-accent="indigo"] {
+  --accent: #2C4E94;
+  --accent-soft: #4367B0;
+  --accent-fill: #244382;
+  --on-accent: #FFFDF8;
+}
+:root[data-accent="pine"] {
+  --accent: #236348;
+  --accent-soft: #398262;
+  --accent-fill: #1F5B41;
+  --on-accent: #FFFDF8;
+}
+:root[data-accent="amber"] {
+  --accent: #804F08;
+  --accent-soft: #9E6510;
+  --accent-fill: #754806;
+  --on-accent: #FFFDF8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-accent="indigo"] {
+    --accent: #82A8F0;
+    --accent-soft: #9BBBF5;
+    --accent-fill: #82A8F0;
+    --on-accent: #1F1E1B;
+  }
+  :root:not([data-theme="light"])[data-accent="pine"] {
+    --accent: #7CC4A0;
+    --accent-soft: #95D3B4;
+    --accent-fill: #7CC4A0;
+    --on-accent: #1F1E1B;
+  }
+  :root:not([data-theme="light"])[data-accent="amber"] {
+    --accent: #E2AE58;
+    --accent-soft: #EBC078;
+    --accent-fill: #E2AE58;
+    --on-accent: #1F1E1B;
+  }
+}
+
+:root[data-theme="dark"][data-accent="indigo"] {
+  --accent: #82A8F0;
+  --accent-soft: #9BBBF5;
+  --accent-fill: #82A8F0;
+  --on-accent: #1F1E1B;
+}
+:root[data-theme="dark"][data-accent="pine"] {
+  --accent: #7CC4A0;
+  --accent-soft: #95D3B4;
+  --accent-fill: #7CC4A0;
+  --on-accent: #1F1E1B;
+}
+:root[data-theme="dark"][data-accent="amber"] {
+  --accent: #E2AE58;
+  --accent-soft: #EBC078;
+  --accent-fill: #E2AE58;
+  --on-accent: #1F1E1B;
 }

@@ -1,18 +1,35 @@
-import { SegmentedTabs } from '../components/common/SegmentedTabs';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, CalendarDays, ChevronsDownUp, ChevronsUpDown, FileSpreadsheet } from 'lucide-react';
-import { ChapterAccordionCard } from '../components/study';
+import {
+  ArrowRight,
+  CalendarDays,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  ClipboardCheck,
+  FileSpreadsheet,
+  FlaskConical,
+} from 'lucide-react';
 import { ExamCountdown } from '../components/common/ExamCountdown';
+import { SegmentedTabs } from '../components/common/SegmentedTabs';
+import {
+  ChapterWeightChart,
+  HeroParticleCanvas,
+  ScrambleHeading,
+} from '../components/home';
+import { ChapterAccordionCard } from '../components/study';
 import { CHAPTERS } from '../data/chapters';
+import { LABS_META } from '../data/labsMeta';
 import { ALL_QUESTIONS } from '../data/questions';
 import { ROADMAP_DAYS } from '../data/roadmap';
 import { getMistakeQueue } from '../engine';
 import { useStudyStore } from '../store';
-import { useRevealBatch } from '../utils/motion';
 import type { ChapterId } from '../types';
+import { prefersReducedMotion, useRevealBatch } from '../utils/motion';
+import { TWEAKS_EVENT } from '../utils/tweaks';
 
 type ChapterFilterMode = 'all' | 'core' | 'compact';
+type ChapterSortMode = 'order' | 'weight';
+type GridColumns = 1 | 2;
 
 const RESUMABLE_PREFIXES = ['/study', '/labs', '/quiz', '/mistakes', '/mock', '/roadmap'];
 const FIRST_STUDY_PATH = `/study/${CHAPTERS[0].id}/${CHAPTERS[0].sections[0].id}`;
@@ -23,6 +40,41 @@ export function HomePage() {
 
   const [expandedIds, setExpandedIds] = useState<ChapterId[]>(['ch01']);
   const [filterMode, setFilterMode] = useState<ChapterFilterMode>('all');
+  const [sortMode, setSortMode] = useState<ChapterSortMode>('order');
+  const [columns, setColumns] = useState<GridColumns>(1);
+
+  const pageRef = useRef<HTMLElement>(null);
+  const chapterListRef = useRef<HTMLDivElement>(null);
+  const flipRectsRef = useRef<Map<string, DOMRect>>(new Map());
+  const activeFlipAnimsRef = useRef<Animation[]>([]);
+
+  const cancelActiveFlips = () => {
+    for (const anim of activeFlipAnimsRef.current) {
+      try {
+        anim.cancel();
+      } catch {
+        // Ignore already-finished animations.
+      }
+    }
+    activeFlipAnimsRef.current = [];
+  };
+
+  useEffect(() => {
+    const onMotionChange = () => {
+      if (prefersReducedMotion()) {
+        flipRectsRef.current = new Map();
+        cancelActiveFlips();
+      }
+    };
+    const mql = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    mql?.addEventListener('change', onMotionChange);
+    window.addEventListener(TWEAKS_EVENT, onMotionChange);
+    return () => {
+      cancelActiveFlips();
+      mql?.removeEventListener('change', onMotionChange);
+      window.removeEventListener(TWEAKS_EVENT, onMotionChange);
+    };
+  }, []);
 
   const totalSections = useMemo(
     () => CHAPTERS.reduce((sum, ch) => sum + ch.sections.length, 0),
@@ -60,14 +112,95 @@ export function HomePage() {
   const hasVisitedBefore = resumePath !== FIRST_STUDY_PATH || completedSectionCount > 0;
 
   const filteredChapters = useMemo(() => {
-    if (filterMode === 'core') {
-      return CHAPTERS.filter((ch) => ch.mode === 'core' || ch.mode === 'mixed');
+    const base =
+      filterMode === 'core'
+        ? CHAPTERS.filter((ch) => ch.mode === 'core' || ch.mode === 'mixed')
+        : filterMode === 'compact'
+          ? CHAPTERS.filter((ch) => ch.mode === 'compact' || ch.mode === 'mixed')
+          : [...CHAPTERS];
+    if (sortMode === 'weight') {
+      return [...base].sort((a, b) => b.examWeight - a.examWeight || a.order - b.order);
     }
-    if (filterMode === 'compact') {
-      return CHAPTERS.filter((ch) => ch.mode === 'compact' || ch.mode === 'mixed');
+    return base;
+  }, [filterMode, sortMode]);
+
+  const captureFlipRects = () => {
+    const container = chapterListRef.current;
+    if (!container || prefersReducedMotion()) return;
+    const map = new Map<string, DOMRect>();
+    container.querySelectorAll<HTMLElement>('[data-flip-id]').forEach((el) => {
+      const id = el.getAttribute('data-flip-id');
+      if (id) map.set(id, el.getBoundingClientRect());
+    });
+    flipRectsRef.current = map;
+  };
+
+  useLayoutEffect(() => {
+    const container = chapterListRef.current;
+    const prev = flipRectsRef.current;
+    flipRectsRef.current = new Map();
+    if (!container || prev.size === 0 || prefersReducedMotion()) {
+      cancelActiveFlips();
+      return;
     }
-    return CHAPTERS;
-  }, [filterMode]);
+
+    cancelActiveFlips();
+    const created: Animation[] = [];
+    const nodes = Array.from(container.querySelectorAll<HTMLElement>('[data-flip-id]'));
+    nodes.forEach((el, idx) => {
+      const id = el.getAttribute('data-flip-id');
+      const first = id ? prev.get(id) : undefined;
+      if (!first) {
+        const anim = el.animate(
+          [
+            { opacity: 0, transform: 'translateY(12px)' },
+            { opacity: 1, transform: 'none' },
+          ],
+          { duration: 360, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
+        );
+        created.push(anim);
+        return;
+      }
+      const last = el.getBoundingClientRect();
+      const dx = first.left - last.left;
+      const dy = first.top - last.top;
+      const sx = first.width / Math.max(1, last.width);
+      const sy = first.height / Math.max(1, last.height);
+      if (
+        Math.abs(dx) < 1 &&
+        Math.abs(dy) < 1 &&
+        Math.abs(sx - 1) < 0.01 &&
+        Math.abs(sy - 1) < 0.01
+      ) {
+        return;
+      }
+      const anim = el.animate(
+        [
+          {
+            transformOrigin: '0 0',
+            transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,
+          },
+          { transformOrigin: '0 0', transform: 'none' },
+        ],
+        {
+          duration: 560,
+          easing: 'cubic-bezier(0.2, 0.9, 0.15, 1)',
+          delay: Math.min(idx * 16, 160),
+          fill: 'backwards',
+        }
+      );
+      created.push(anim);
+    });
+
+    for (const anim of created) {
+      const drop = () => {
+        activeFlipAnimsRef.current = activeFlipAnimsRef.current.filter((a) => a !== anim);
+      };
+      anim.addEventListener('finish', drop, { once: true });
+      anim.addEventListener('cancel', drop, { once: true });
+    }
+    activeFlipAnimsRef.current = created;
+  }, [filterMode, sortMode, columns]);
 
   const allExpanded =
     filteredChapters.length > 0 &&
@@ -95,32 +228,46 @@ export function HomePage() {
     [state.completedDays]
   );
 
-  const pageRef = useRef<HTMLElement>(null);
-  useRevealBatch(pageRef, ".chapter-card, .roadmap-tile", [filterMode]);
+  useRevealBatch(pageRef, '.roadmap-tile', [filterMode, sortMode]);
 
   return (
-    <main className="page-wide" ref={pageRef}>
-      {/* First-Fold Hero */}
-      <section className="home-hero" aria-label="备考工作台概览">
-        <div className="hero-layout">
-          <div>
-            <p className="hero-intro">测控软件设计基础 / C++ 闭卷复习</p>
+    <main className="page-wide editorial-home" ref={pageRef}>
+      {/* 01 · Interactive Particle Editorial Hero */}
+      <section className="editorial-hero" aria-label="备考工作台概览">
+        <div className="editorial-masthead mono-num">
+          <span>
+            <b>No.01</b> — 《测控软件设计基础（C++）》闭卷备考
+          </span>
+          <span className="editorial-masthead-mid">12 章精读 · 7 实验台 · 89 道题（62 课件原题）</span>
+          <span className="editorial-beacon">
+            <span className="editorial-dot" aria-hidden="true" />
+            <span>指针扰动 · 点击爆散</span>
+          </span>
+        </div>
 
-            <h1 className="hero-title">
-              <span className="keep-together">读懂机制，</span><span className="keep-together">写对 C++ 大题</span>
-              <span className="hero-title-sub">
-                从测控场景出发，沿着<span className="keep-together">机制、代码</span>与<span className="keep-together">采分点</span>练习
+        <HeroParticleCanvas />
+
+        <div className="editorial-hero-foot">
+          <div className="editorial-hero-copy">
+            <h1 className="hero-title editorial-hero-title">
+              读懂机制，<br />
+              <em className="keep-together">写对 C++ 大题。</em>
+              <span className="editorial-latin-sub">
+                Pointers, Memory, Polymorphism — every line on purpose.
               </span>
             </h1>
 
-            <p className="hero-desc">
-              精读 12 章讲义，用代码微填空和 7 个交互实验拆懂难点，再用闭卷模拟卷检验手写能力。
+            <p className="hero-desc editorial-hero-desc">
+              按闭卷权重重组 12 章讲义，把微填空、7 个动态工程实验与 89 道题（含 62 道课件原题）拉到台前练习。
             </p>
 
             <div className="hero-actions">
               <Link to={resumePath} className="btn-primary">
                 {hasVisitedBefore ? '继续上次进度' : '开始第 1 章精读'}
                 <ArrowRight size={15} />
+              </Link>
+              <Link to="/quiz" className="btn-secondary">
+                <ClipboardCheck size={15} /> 刷题自测
               </Link>
               <Link to="/roadmap" className="btn-secondary">
                 <CalendarDays size={15} /> 20 天复习路线
@@ -147,7 +294,7 @@ export function HomePage() {
                 {masteredCount}
                 <span className="metric-unit">/ {ALL_QUESTIONS.length}</span>
               </div>
-              <div className="metric-label">题库掌握（含 62 原题）</div>
+              <div className="metric-label">题库掌握·62原题</div>
             </div>
 
             <div className="metric-item">
@@ -161,18 +308,182 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 20-Day Roadmap Strip */}
-      <section className="section-band" aria-label="20 天复习进度条">
-        <div className="band-header">
-          <div>
-            <h2 className="band-title">20 天分阶段备考路线</h2>
-            <p className="band-meta" style={{ margin: '4px 0 0' }}>
-              前 12 天逐章过关，第 13–16 天专题攻坚手写大题，第 17–20 天限时模考与错题清零（已完成 {state.completedDays.length}/20 天）
-            </p>
+      {/* 02 · Hand-Written SVG Weight & Mastery Curve */}
+      <section className="editorial-section" aria-label="全书 12 章考频权重与掌握度曲线">
+        <div className="editorial-sec-head">
+          <div className="editorial-idx" aria-hidden="true">
+            02
           </div>
-          <Link to="/roadmap" className="btn-secondary" style={{ minHeight: 36, padding: '7px 14px', fontSize: 13.5 }}>
-            查看 20 天冲刺详情 <ArrowRight size={14} />
-          </Link>
+          <div>
+            <p className="editorial-kicker mono-num">SIGNAL · 手写 SVG 考情曲线</p>
+            <h2 className="editorial-sec-title">
+              十二章里，考频的<em>起伏</em>。
+            </h2>
+          </div>
+          <p className="editorial-lede">
+            逐章汇总闭卷考频星级与当前精读、刷题掌握度，悬停查看各章详情，点击节点直达对应章节精读。
+          </p>
+        </div>
+
+        <ChapterWeightChart
+          completedSectionIds={state.completedSectionIds}
+          questionRecords={state.questionRecords}
+          onSelectChapter={(chId, firstSecId) => navigate(`/study/${chId}/${firstSecId}`)}
+        />
+      </section>
+
+      {/* 03 · FLIP Animated 12-Chapter Curriculum Matrix */}
+      <section className="editorial-section" aria-label="12 章课程大纲">
+        <div className="editorial-sec-head">
+          <div className="editorial-idx" aria-hidden="true">
+            03
+          </div>
+          <div>
+            <p className="editorial-kicker mono-num">LAYOUT · FLIP 考纲矩阵</p>
+            <h2 className="editorial-sec-title">
+              按权重重组，思路<em>不会迷路</em>。
+            </h2>
+          </div>
+          <p className="editorial-lede">
+            支持按核心深学或高频精简筛选、按 5★ 考频置顶排序及切换分栏视图，展开任意章卡片即可直达小节与实验。
+          </p>
+        </div>
+
+        <div className="editorial-grid-tools">
+          <SegmentedTabs style={{ marginBottom: 0 }}>
+            <button
+              type="button"
+              className={`lab-tab-btn ${filterMode === 'all' ? 'is-active' : ''}`}
+              onClick={() => {
+                captureFlipRects();
+                setFilterMode('all');
+              }}
+            >
+              全部 12 章
+            </button>
+            <button
+              type="button"
+              className={`lab-tab-btn ${filterMode === 'core' ? 'is-active' : ''}`}
+              onClick={() => {
+                captureFlipRects();
+                setFilterMode('core');
+              }}
+            >
+              含核心深学
+            </button>
+            <button
+              type="button"
+              className={`lab-tab-btn ${filterMode === 'compact' ? 'is-active' : ''}`}
+              onClick={() => {
+                captureFlipRects();
+                setFilterMode('compact');
+              }}
+            >
+              含高频精简
+            </button>
+          </SegmentedTabs>
+
+          <div className="editorial-sort-group">
+            <div className="editorial-btn-group" role="group" aria-label="排序方式">
+              <button
+                type="button"
+                className={`lab-ctrl-btn ${sortMode === 'order' ? 'is-accent' : ''}`}
+                aria-pressed={sortMode === 'order'}
+                onClick={() => {
+                  captureFlipRects();
+                  setSortMode('order');
+                }}
+              >
+                按章节序
+              </button>
+              <button
+                type="button"
+                className={`lab-ctrl-btn ${sortMode === 'weight' ? 'is-accent' : ''}`}
+                aria-pressed={sortMode === 'weight'}
+                onClick={() => {
+                  captureFlipRects();
+                  setSortMode('weight');
+                }}
+              >
+                5★ 优先
+              </button>
+            </div>
+
+            <div className="editorial-btn-group editorial-cols-only" role="group" aria-label="桌面分栏列数">
+              <button
+                type="button"
+                className={`lab-ctrl-btn ${columns === 1 ? 'is-accent' : ''}`}
+                aria-pressed={columns === 1}
+                onClick={() => {
+                  captureFlipRects();
+                  setColumns(1);
+                }}
+              >
+                1 列
+              </button>
+              <button
+                type="button"
+                className={`lab-ctrl-btn ${columns === 2 ? 'is-accent' : ''}`}
+                aria-pressed={columns === 2}
+                onClick={() => {
+                  captureFlipRects();
+                  setColumns(2);
+                }}
+              >
+                2 列
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="btn-ghost"
+              style={{ minHeight: 34, padding: '6px 12px', fontSize: 13 }}
+              onClick={toggleAllVisible}
+            >
+              {allExpanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
+              {allExpanded ? '收起全部' : '展开全部'}
+            </button>
+          </div>
+        </div>
+
+        <div
+          ref={chapterListRef}
+          className={`chapter-list ${columns === 2 ? 'is-two-col' : ''}`}
+        >
+          {filteredChapters.map((chapter) => (
+            <div key={chapter.id} data-flip-id={chapter.id} className="chapter-flip-cell">
+              <ChapterAccordionCard
+                chapter={chapter}
+                expanded={expandedIds.includes(chapter.id)}
+                onToggle={() => toggleChapter(chapter.id)}
+                completedSectionIds={state.completedSectionIds}
+                onSelectSection={(chId, secId) => navigate(`/study/${chId}/${secId}`)}
+              />
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 04 · 20-Day Sprint Strip & Editorial Finale */}
+      <section className="editorial-section" aria-label="20 天复习进度条与实验直达">
+        <div className="editorial-sec-head">
+          <div className="editorial-idx" aria-hidden="true">
+            04
+          </div>
+          <div>
+            <p className="editorial-kicker mono-num">SPRINT · 20 天冲刺编排</p>
+            <h2 className="editorial-sec-title">
+              一天一关，稳稳<em>推到交卷</em>。
+            </h2>
+          </div>
+          <div className="editorial-sprint-cta">
+            <p className="editorial-lede" style={{ marginBottom: 10 }}>
+              前 12 天逐章过关，第 13–16 天死磕编程大题，第 17–20 天闭卷模考清零（已完成 {state.completedDays.length}/20 天）。
+            </p>
+            <Link to="/roadmap" className="btn-secondary" style={{ minHeight: 36, padding: '7px 14px', fontSize: 13.5 }}>
+              查看 20 天冲刺详情 <ArrowRight size={14} />
+            </Link>
+          </div>
         </div>
 
         <div className="roadmap-strip">
@@ -193,63 +504,18 @@ export function HomePage() {
             );
           })}
         </div>
-      </section>
 
-      {/* Unified Chapter -> Section Accordion List */}
-      <section className="section-band" aria-label="12 章课程大纲">
-        <div className="band-header">
-          <div>
-            <h2 className="band-title">12 章课程目录（章 → 节展开直达）</h2>
-            <p className="band-meta" style={{ margin: '4px 0 0' }}>
-              已按期末题型拆分「核心深学」与「高频精简速记」，点击任意章卡片展开对应小节。
-            </p>
+        <div className="editorial-finale">
+          <p className="editorial-kicker mono-num">05 — 下一步 · 打开任意实验台或题库</p>
+          <ScrambleHeading text="把每一行手写代码，写进采分点里。" />
+          <div className="editorial-lab-pills">
+            {LABS_META.map((lab) => (
+              <Link key={lab.id} to={`/labs?lab=${lab.id}`} className="editorial-lab-pill">
+                <FlaskConical size={13} />
+                <span>{lab.title.replace(/实验室.*$/, '')}</span>
+              </Link>
+            ))}
           </div>
-
-          <SegmentedTabs style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-            <button
-              type="button"
-              className={`lab-tab-btn ${filterMode === 'all' ? 'is-active' : ''}`}
-              onClick={() => setFilterMode('all')}
-            >
-              全部 12 章
-            </button>
-            <button
-              type="button"
-              className={`lab-tab-btn ${filterMode === 'core' ? 'is-active' : ''}`}
-              onClick={() => setFilterMode('core')}
-            >
-              含核心深学
-            </button>
-            <button
-              type="button"
-              className={`lab-tab-btn ${filterMode === 'compact' ? 'is-active' : ''}`}
-              onClick={() => setFilterMode('compact')}
-            >
-              含高频精简
-            </button>
-            <button
-              type="button"
-              className="btn-ghost"
-              style={{ minHeight: 34, padding: '6px 12px', fontSize: 13 }}
-              onClick={toggleAllVisible}
-            >
-              {allExpanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
-              {allExpanded ? '收起全部' : '展开全部'}
-            </button>
-          </SegmentedTabs>
-        </div>
-
-        <div className="chapter-list">
-          {filteredChapters.map((chapter) => (
-            <ChapterAccordionCard
-              key={chapter.id}
-              chapter={chapter}
-              expanded={expandedIds.includes(chapter.id)}
-              onToggle={() => toggleChapter(chapter.id)}
-              completedSectionIds={state.completedSectionIds}
-              onSelectSection={(chId, secId) => navigate(`/study/${chId}/${secId}`)}
-            />
-          ))}
         </div>
       </section>
     </main>

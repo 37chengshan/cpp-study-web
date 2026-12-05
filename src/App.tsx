@@ -6,7 +6,7 @@ import {
   Routes,
   useLocation,
 } from 'react-router-dom';
-import { CloudSyncModal, SearchModal, TopNav } from './components/layout';
+import { CloudSyncModal, SearchModal, TopNav, TweaksPanel } from './components/layout';
 import { CHAPTERS } from './data/chapters';
 import { LABS_META } from './data/labsMeta';
 import { ALL_QUESTIONS } from './data/questions';
@@ -42,6 +42,7 @@ function AppShell() {
     state,
     syncStatus,
     passphraseSet,
+    setTheme,
     toggleTheme,
     toggleClosedBookMode,
     setLastVisitedPath,
@@ -145,6 +146,8 @@ function AppShell() {
         onImportJson={importBackupJson}
         onResetProgress={resetProgress}
       />
+
+      <TweaksPanel theme={state.theme} onSetTheme={setTheme} />
     </div>
   );
 }

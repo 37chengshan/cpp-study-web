@@ -5,6 +5,7 @@
   padding: 22px;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border-subtle);
+  border-top: 2px solid var(--ink);
   background-color: var(--surface-elevated);
   box-shadow: var(--shadow-card);
 }
@@ -91,7 +92,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-.lab-ctrl-btn:hover:not(:disabled) {
+.lab-ctrl-btn:hover:not(:disabled):not(.is-accent):not(.is-completed):not([aria-pressed="true"]) {
   background-color: var(--card);
   border-color: var(--ink);
 }
@@ -105,6 +106,9 @@
 
 @media (hover: hover) and (pointer: fine) {
 .lab-ctrl-btn.is-accent:hover:not(:disabled) {
+  background-color: var(--accent-fill);
+  color: var(--on-accent);
+  border-color: var(--accent-fill);
   opacity: 0.92;
 }
 }
@@ -113,6 +117,8 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background-color: var(--card);
+  background-image: radial-gradient(circle, var(--dot-grid) 1px, transparent 1.35px);
+  background-size: 20px 20px;
   padding: 14px;
   overflow-x: auto;
 }

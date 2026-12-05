@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect } from 'react';
 import type { DependencyList, RefObject } from 'react';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { TWEAKS_EVENT } from './tweaks';
 
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -9,7 +10,11 @@ const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLa
 if (typeof window !== 'undefined') gsap.registerPlugin(ScrollTrigger);
 
 export function prefersReducedMotion() {
-  return typeof window !== 'undefined' && Boolean(window.matchMedia?.(reducedMotionQuery).matches);
+  if (typeof window === 'undefined') return false;
+  return Boolean(
+    window.matchMedia?.(reducedMotionQuery).matches ||
+    (typeof document !== 'undefined' && document.documentElement.dataset.motion === 'reduced')
+  );
 }
 
 export function useGsapContext<T extends Element>(
@@ -30,8 +35,10 @@ export function useGsapContext<T extends Element>(
     };
     install();
     preference?.addEventListener('change', install);
+    window.addEventListener(TWEAKS_EVENT, install);
     return () => {
       preference?.removeEventListener('change', install);
+      window.removeEventListener(TWEAKS_EVENT, install);
       context?.revert();
     };
   }, [scopeRef, refresh, ...deps]);
