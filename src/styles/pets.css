@@ -1,0 +1,38 @@
+.pet-stage-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 68;
+  pointer-events: none;
+  overflow: clip;
+}
+
+.pet-entity {
+  position: absolute;
+  left: -27px;
+  top: -34px;
+  width: 54px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  transform-origin: 50% 100%;
+}
+
+.pet-entity.is-dragging {
+  cursor: grabbing;
+}
+
+.pet-entity canvas {
+  position: absolute;
+  left: -9px;
+  top: -17px;
+  display: block;
+  pointer-events: none;
+  image-rendering: pixelated;
+  filter: var(--pet-drop-shadow);
+}

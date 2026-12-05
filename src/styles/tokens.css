@@ -41,6 +41,36 @@
   --swatch-pine: #236348;
   --swatch-amber: #804F08;
 
+  /* Pixel pets */
+  --pet-shadow: rgba(20, 20, 19, 0.18);
+  --pet-drop-shadow: drop-shadow(0 1px 1.5px rgba(43, 42, 39, 0.28));
+  --pet-icon-shadow: drop-shadow(0 1px 1px rgba(43, 42, 39, 0.26));
+  --pet-crab-body: #D97757;
+  --pet-crab-shade: #BF684C;
+  --pet-crab-eye: #141413;
+  --pet-cat-body: #947FD6;
+  --pet-cat-shade: #735EB5;
+  --pet-cat-eye: #141413;
+  --pet-dragon-body: #D7DFEF;
+  --pet-dragon-shade: #95A1C2;
+  --pet-dragon-eye: #1E1936;
+  --pet-dragon-belly: #EDF1FC;
+  --pet-dragon-belly-mid: #BFBDE6;
+  --pet-dragon-horn: #A3A5D6;
+  --pet-dragon-horn-dark: #818AB2;
+  --pet-whale-body: #4E6FFF;
+  --pet-whale-shade: #3450CF;
+  --pet-whale-eye: #141413;
+  --pet-whale-belly: #E5F0FF;
+  --pet-whale-fin: #A8CBFF;
+  --pet-flame-core: #FFF1DC;
+  --pet-flame-mid: #E0A23C;
+  --pet-flame-warm: #C9642A;
+  --pet-flame-dark: #9E3324;
+  --pet-spout-a: #3D8BFF;
+  --pet-spout-b: #5B8FB9;
+  --pet-heart: #CC4F45;
+
   /* Semantic Feedback (Muted Warm Botanical & Ochre) */
   --success: #3D6B4F;
   --success-bg: rgba(61, 107, 79, 0.11);
@@ -103,6 +133,8 @@
     --swatch-indigo: #82A8F0;
     --swatch-pine: #7CC4A0;
     --swatch-amber: #E2AE58;
+    --pet-drop-shadow: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
+    --pet-icon-shadow: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.5));
     --success: #73A887;
     --success-bg: rgba(115, 168, 135, 0.15);
     --danger: #E07A6A;
@@ -140,6 +172,8 @@
   --swatch-indigo: #82A8F0;
   --swatch-pine: #7CC4A0;
   --swatch-amber: #E2AE58;
+  --pet-drop-shadow: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
+  --pet-icon-shadow: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.5));
   --success: #73A887;
   --success-bg: rgba(115, 168, 135, 0.15);
   --danger: #E07A6A;

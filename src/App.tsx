@@ -12,6 +12,7 @@ import {
   useNavigate,
 } from 'react-router-dom';
 import { CloudSyncModal, SearchModal, TopNav, TweaksPanel } from './components/layout';
+import { PixelPetStage } from './components/pets/PixelPetStage';
 import { CHAPTERS } from './data/chapters';
 import { LABS_META } from './data/labsMeta';
 import { ALL_QUESTIONS } from './data/questions';
@@ -260,7 +261,7 @@ function AppShell() {
           >
             <Suspense
               fallback={
-                <main className="page-measure">
+                <main className="page-measure" data-route-loading>
                   <p style={{ color: 'var(--muted)' }}>正在加载页面模块...</p>
                 </main>
               }
@@ -306,6 +307,7 @@ function AppShell() {
         />
 
         <TweaksPanel theme={state.theme} onSetTheme={setTheme} />
+        <PixelPetStage routeKey={location.key} />
       </div>
     </NavDirectionProvider>
   );

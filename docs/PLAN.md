@@ -168,3 +168,42 @@
 - [ ] **20 天路线图与双模持久化**：支持自定义考试日期与 20 天打卡进度展示；本地 `localStorage` 零延迟持久化 + JSON 导入导出备份 + Supabase 个人同步口令云同步（含 `supabase/schema.sql` 与 `.env.example`，无硬编码密钥，未配置时零报错降级）。
 - [ ] **Claude 书卷美学与多端适配**：严格还原奶油暖纸底/浅暖沙卡片/深褐灰字/克制陶土橙色板与日夜平滑切换、中英分轨字体（中文无机械斜体）、`999px` 胶囊按钮，桌面/iPad/手机均无横向溢出与排版错乱，所有交互满足可访问性与减少动态偏好。
 - [ ] **工程质量与终审通过**：`npm run build` 零错误、`npm test`（Vitest 全量测试与数据校验）全部通过、静态托管路由配置（Vercel / Cloudflare Pages）就绪，通过 Codex 终审（≤ 2 轮）。
+
+---
+
+## 8. 全局像素桌宠与 Tweaks 面板扩展
+
+> 已于交互预览 `tweaks-pets-mockup-7a4c.html` 获用户拍板通过，由 Codex（GPT）按下列契约一次性落地实现：
+
+### 1. 四只像素桌宠与风格基准
+- 对齐 GitHub 开源项目 `RMvdesi/obsidian-prism`（`dual-mascot-rig.js`）的 **16×10 纯方块无黑描边像素语法**（暗面阴影、1×2 竖瞳、柔和道具中间调）：
+  - `crab`：**Claude 小螃蟹**（橙色，默认出场）；
+  - `cat`：**Gemini 哈基米**（薰衣草紫，晃耳摇尾，点击冒爱心，久停盘卧打盹）；
+  - `dragon`：**GPT 小白龙**（雪白冰蓝，双角像素翼与龙尾，浅色模式下加柔和投影对比，点击触发像素火苗 `dragonFlame`）；
+  - `whale`：**DeepSeek 小鲸鱼**（蔚蓝白肚，侧鳍摇尾，无腿浮游，点击触发头顶像素喷水 `whaleSpout`）；
+  - `off`：关闭桌宠。
+- 全部色值统一沉淀到 `src/styles/tokens.css`（例如 `--pet-*` 变量，日/夜主题按需微调投影）；业务 `.ts/.tsx/.css` 中严禁出现任何裸 `#hex` 色值，Canvas 读取时通过 `getComputedStyle(document.documentElement)` 并使用 CSS 标准英文颜色名回退。
+
+### 2. Tweaks 面板交互与精确列对齐
+- 在 `TweaksPanel.tsx` 的「粒子」行下方增加第 5 行：**左侧标签「桌宠」**，右侧按钮组 `.tweaks-pets`（`gap: 8px`，与「主色」行右边缘齐平）：
+  - 第 0 枚（最左）：无色透明细框小圆圈 `×`（`22×22px`，`pet: 'off'`）；
+  - 第 1~4 枚：`crab` / `cat` / `dragon` / `whale`（每枚 `22×22px`，`gap: 8px`），**水平中心必须与第一行「主色」4 个圆圈逐列垂直对齐（偏差 `<= 0.5px`）**。
+- 全站同一时刻最多只存在 **1 只** 桌宠；选中的 `TweaksState.pet` 持久化在 `localStorage`（默认 `'crab'`）。
+- 鼠标在桌宠本体（`[data-pixel-pet-entity="true"]`）按下/拖动/点击时，不得触发 `TweaksPanel` 的“点击外部关闭面板”逻辑。
+
+### 3. 物理运动、任意横线落脚与 Tweaks 顶起适配
+- **默认落点与 Tweaks 顶起/回落**：
+  - 初次进入网站时，默认桌宠（`crab`）居中停靠在右下角 `Tweaks` 按钮（`.tweaks-trigger`）顶部横线上。
+  - 点击展开 `Tweaks` 面板（`.tweaks-drawer`）时，若桌宠在 `.tweaks-trigger` 上或处于展开面板遮挡区域，自动向上轻弹抛物线并**被挤上打开后的面板顶部横线**；收起面板时，从面板顶边自由落回 `.tweaks-trigger` 顶边。
+- **任意网页框图横线停靠 + 自由落底兜底**：
+  - 扫描当前路由中可见卡片/实验框/题目卡/路线图卡/分割线/页脚/`.tweaks-trigger`/`.tweaks-drawer` 等顶部横线，并在最底端保留 `window.innerHeight` **窗口底部横线** 兜底。
+  - 支持指针自由拖动（`< 5px` 轻点触发对应物种招牌动作；`>= 5px` 拎起呈垂腿悬空姿态并带轻微速度倾角），松手后呈重力惯性下落，扫过宽度充足且可见不被遮挡的横线即稳稳落脚；拖放到窄小/不合适/悬空位置时，自然一路自由掉落到底部窗口横线上，绝不悬空卡死。
+  - 停在网页滚动文档卡片上的桌宠随页面滚动跟随宿主卡片；当宿主卡片滚出安全视口区域、折叠消失或切换路由卸载时，自动脱离并向下方可用横线或窗口底边自由落体。
+  - 在宽横线（`>= 120px`）上可偶尔在横线安全边界内左右慢步溜达、到边折返不掉落；在窄 `Tweaks` 按钮上保持原地待机/卖萌。
+- **非阻塞与动效关闭适配**：
+  - 桌宠外层叠加容器强制 `pointer-events: none`（仅桌宠本体 `pointer-events: auto`），不遮挡正文按钮/做题点击；`prefersReducedMotion()` 或 `Tweaks -> 动效 关` 时停止连续 `rAF` 帧循环，但保留可见、面板切换与拖拽即时落位（`pet === 'off'` 时完全 0 `rAF`）。
+
+### 4. 目录与验收分工
+- **Codex 允许修改/新增**：`src/styles/tokens.css`、`src/styles/app.css`、`src/styles/pets.css`、`src/utils/tweaks.ts`、`src/pets/`、`src/components/pets/`、`src/components/layout/TweaksPanel.tsx`、`src/App.tsx`、`src/main.tsx`、`tests/pixelPets.test.ts`。
+- **禁止修改**：`GEMINI.md`、`AGENTS.md`、`src/data/*`、`src/pages/*`、`src/components/home/*`、`src/components/labs/*`、`src/components/quiz/*`、`src/components/study/*`。
+- **交付验证**：`src/styles/tokens.css` 之外 0 裸 `#hex`、CSS 0 处 `transition: all`、`npm test` 全部通过（含 `tests/pixelPets.test.ts`）、`vite build` 双 base 均通过，并通过 Chrome 多视口实测与 1 轮 Codex 终审。

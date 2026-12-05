@@ -11,7 +11,11 @@ import './styles/tokens.css';
 import './styles/base.css';
 import './styles/app.css';
 import './styles/labs.css';
+import './styles/pets.css';
 import { App } from './App';
+import { applyTweaks, loadTweaks } from './utils/tweaks';
+
+applyTweaks(loadTweaks(), false);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

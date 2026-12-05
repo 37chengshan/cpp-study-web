@@ -1,0 +1,471 @@
+import { prefersReducedMotion, subscribeToMotionPreference } from '../utils/motion';
+import { TWEAKS_OPEN_EVENT } from '../utils/tweaks';
+import {
+  canPatrol, clamp, clampToLedge, findSweptLandingLedge, getVisibleRect, measureLedge,
+  PET_BODY_HEIGHT, resolveTweaksToggleTransition, scanVisibleLedges, stepPatrol,
+  TWEAKS_DRAWER, TWEAKS_TRIGGER, viewportLedge,
+  type Bounds, type Landing, type PetPoint, type ScannedLedge,
+} from './physics';
+import { readPetPalette, renderPetFrame, type ActivePetKind, type SpritePose } from './sprites';
+
+interface Drag {
+  id: number;
+  start: PetPoint;
+  offset: PetPoint;
+  lastX: number;
+  lastTime: number;
+  moved: boolean;
+}
+
+type Flight =
+  | { type: 'fall'; vx: number; vy: number }
+  | { type: 'drop'; target: Landing<ScannedLedge>; from: PetPoint; vy: number }
+  | { type: 'lift'; target: Landing<ScannedLedge>; from: PetPoint; start: number; duration: number; arc: number };
+
+const HOP_DURATION = 270;
+const DROP_SNAP_DISTANCE = 20;
+const DROP_SNAP_DURATION = 110;
+const ACTION_DURATION = 1100;
+const LOAF_DELAY = 7400;
+const POSE_MS = 120;
+const FRAME_MS = 1000 / 60;
+
+export function createPetStage(
+  entity: HTMLButtonElement,
+  canvas: HTMLCanvasElement,
+  kind: ActivePetKind,
+) {
+  const doc = entity.ownerDocument;
+  const win = doc.defaultView!;
+  const ctx = canvas.getContext('2d');
+  const point = { x: 0, y: 0 };
+  let palette = readPetPalette(doc, kind);
+  let reduced = prefersReducedMotion();
+  let ledges: ScannedLedge[] = [];
+  let topbar: Bounds | null = null;
+  let drawer: Bounds | null = null;
+  let scrollAtScan = 0;
+  let host: ScannedLedge | null = null;
+  let flight: Flight | null = null;
+  let drag: Drag | null = null;
+  let bearing: -1 | 1 = 1;
+  let tilt = 0;
+  let dragSpeed = 0;
+  let actionStart = -Infinity;
+  let restStart = win.performance.now();
+  let patrolStart = Infinity;
+  let patrolUntil = 0;
+  let frame: number | null = null;
+  let timer: number | null = null;
+  let lastFrame = 0;
+  let spriteKey = '';
+  let awaitingRoute = false;
+  const routeView = doc.querySelector('.route-stage-viewport');
+
+  const hostResize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => followHost()) : null;
+  if (routeView) hostResize?.observe(routeView);
+  const routeObserver = routeView ? new MutationObserver(() => {
+    if (awaitingRoute && !routeView.querySelector('[data-route-loading]')) refreshRoute();
+    else if (host?.kind === 'doc' && !host.element?.isConnected) followHost();
+  }) : null;
+  routeObserver?.observe(routeView!, { childList: true, subtree: true });
+
+  function scan() {
+    ledges = scanVisibleLedges(doc, win);
+    scrollAtScan = win.scrollY;
+    topbar = getVisibleRect(doc.querySelector('.topbar'), win);
+    const drawerLedge = ledges.find(({ id }) => id === TWEAKS_DRAWER);
+    drawer = drawerLedge ? { ...drawerLedge, bottom: drawerLedge.top + drawerLedge.height } : null;
+  }
+
+  function getFloor(): Landing<ScannedLedge> {
+    const floor = viewportLedge(win);
+    return { ledge: floor, x: clampToLedge(point.x, floor) };
+  }
+
+  function setHost(next: ScannedLedge | null) {
+    if (host?.element && host.element !== next?.element) hostResize?.unobserve(host.element);
+    if (next?.element && next.element !== host?.element) hostResize?.observe(next.element);
+    host = next;
+  }
+
+  function land({ ledge, x }: Landing<ScannedLedge>, now: number) {
+    point.x = x;
+    point.y = ledge.top;
+    flight = null;
+    tilt = 0;
+    setHost(ledge);
+    restStart = now;
+    patrolStart = canPatrol(ledge) ? now + 5500 : Infinity;
+    patrolUntil = 0;
+  }
+
+  function landAtDock(now: number) {
+    const ledge = ledges.find(({ id }) => id === (drawer ? TWEAKS_DRAWER : TWEAKS_TRIGGER));
+    land(ledge ? { ledge, x: (ledge.left + ledge.right) / 2 } : getFloor(), now);
+  }
+
+  function findLanding(from: PetPoint, to: PetPoint) {
+    const offset = win.scrollY - scrollAtScan;
+    const occluders = [topbar, drawer].filter((bounds): bounds is Bounds => bounds !== null);
+    const candidates = ledges.map((ledge) => ledge.kind === 'doc' && offset
+      ? { ...ledge, top: ledge.top - offset }
+      : ledge);
+    const checked = new Set<string>();
+    let hit = findSweptLandingLedge(from, to, candidates, occluders);
+    // A cached line can move or disappear behind a nested scroller or an accordion.
+    // Verify only the document line the pet is actually about to land on.
+    while (hit?.ledge.kind === 'doc' && !checked.has(hit.ledge.id)) {
+      const { ledge } = hit;
+      checked.add(ledge.id);
+      const index = candidates.indexOf(ledge);
+      const measured = measureLedge(ledge, win, topbar?.bottom ?? 0);
+      candidates.splice(index, 1, ...(measured ? [measured] : []));
+      hit = findSweptLandingLedge(from, to, candidates, occluders);
+    }
+    return hit;
+  }
+
+  function settleFlight(now: number) {
+    if (!flight) return;
+    if (flight.type !== 'fall') {
+      const { target } = flight;
+      const cached = ledges.find(({ id }) => id === target.ledge.id);
+      const ledge = cached?.kind === 'doc' ? measureLedge(cached, win, topbar?.bottom ?? 0) : cached;
+      if (ledge) {
+        const x = ledge.kind === 'doc' ? target.x + ledge.left - target.ledge.left : target.x;
+        land({ ledge, x: clampToLedge(x, ledge) }, now);
+        return;
+      }
+      if (!reduced && target.ledge.kind === 'doc') {
+        scan();
+        beginFall(now);
+        return;
+      }
+    }
+    land(findLanding(point, { x: point.x, y: win.innerHeight }) ?? getFloor(), now);
+  }
+
+  function beginFall(now: number, vx = 0) {
+    setHost(null);
+    actionStart = -Infinity;
+    flight = { type: 'fall', vx, vy: 0.6 };
+    if (reduced) settleFlight(now);
+  }
+
+  function followHost(rescanOnDetach = true) {
+    if (!host) return;
+    const updated = measureLedge(host, win, topbar?.bottom ?? 0);
+    if (!updated) {
+      // Normal scrolling only remeasures the current host. When that host is lost,
+      // capture the newly visible landing lines once as the falling phase starts.
+      if (rescanOnDetach) scan();
+      beginFall(win.performance.now());
+      wake();
+      return;
+    }
+    const x = host.narrow ? (updated.left + updated.right) / 2 : clampToLedge(point.x + updated.left - host.left, updated);
+    if (x === point.x && updated.top === point.y && updated.right === host.right && updated.left === host.left) return;
+    point.x = x;
+    point.y = updated.top;
+    setHost(updated);
+    render(win.performance.now());
+  }
+
+  function refreshRoute() {
+    awaitingRoute = Boolean(routeView?.querySelector('[data-route-loading]'));
+    scan();
+    followHost(false);
+  }
+
+  function onResize() {
+    scan();
+    followHost(false);
+    if (flight) {
+      point.x = clampToLedge(point.x, viewportLedge(win));
+      if (point.y > win.innerHeight) settleFlight(win.performance.now());
+      wake();
+    }
+  }
+
+  function onScroll() {
+    if (host?.kind === 'doc') followHost();
+  }
+
+  function onDrawerChange(event: Event) {
+    const { open } = (event as CustomEvent<{ open: boolean }>).detail;
+    scan();
+    if (drag?.moved) return;
+    const hostId = flight && flight.type !== 'fall' ? flight.target.ledge.id : host?.id ?? null;
+    const transition = resolveTweaksToggleTransition(open, point, hostId, ledges);
+    if (!transition) {
+      followHost(false);
+      return;
+    }
+    const now = win.performance.now();
+    const { type, target } = transition;
+    setHost(null);
+    actionStart = -Infinity;
+    if (reduced) land(target, now);
+    else if (type === 'hop') flight = { type: 'lift', target, from: { ...point }, start: now, duration: HOP_DURATION, arc: 48 };
+    else flight = { type, target, from: { ...point }, vy: 0.6 };
+    wake();
+  }
+
+  function stepFlight(now: number, dt: number) {
+    if (!flight) return;
+    if (flight.type === 'lift') {
+      const { target, from, start, duration, arc } = flight;
+      const progress = clamp((now - start) / duration, 0, 1);
+      const upward = 1 - (1 - progress) ** 2;
+      point.x = from.x + (target.x - from.x) * upward;
+      point.y = from.y + (target.ledge.top - from.y) * upward - arc * progress * (1 - progress);
+      if (progress === 1) settleFlight(now);
+      return;
+    }
+
+    flight.vy = Math.min(14, flight.vy + 0.5 * dt);
+    const nextY = point.y + flight.vy * dt;
+    if (flight.type === 'drop') {
+      const { target, from } = flight;
+      if (nextY >= target.ledge.top) {
+        settleFlight(now);
+        return;
+      }
+      const progress = (nextY - from.y) / Math.max(1, target.ledge.top - from.y);
+      point.y = nextY;
+      point.x = from.x + (target.x - from.x) * progress;
+      return;
+    }
+
+    const next = { x: clampToLedge(point.x + flight.vx * dt, viewportLedge(win)), y: nextY };
+    const hit = findLanding(point, next);
+    if (hit) land(hit, now);
+    else if (next.y >= win.innerHeight) land(getFloor(), now);
+    else {
+      Object.assign(point, next);
+      flight.vx *= 0.91 ** dt;
+    }
+  }
+
+  function actionActive(now: number) {
+    return now - actionStart < ACTION_DURATION;
+  }
+
+  function render(now: number) {
+    const acting = !drag && actionActive(now);
+    const walking = !reduced && !drag && !acting && host && canPatrol(host) && now < patrolUntil;
+    const loafing = kind === 'cat' && host && now - restStart >= LOAF_DELAY;
+    let pose: SpritePose['pose'] = 'idle';
+    if (drag?.moved) pose = 'drag';
+    else if (acting) pose = 'action';
+    else if (walking) pose = 'walk';
+    else if (loafing) pose = 'loaf';
+
+    const hop = acting && host && !reduced ? 4 * Math.abs(Math.sin((now - actionStart) * Math.PI / 350)) : 0;
+    entity.style.transform = `translate3d(${Math.round(point.x)}px, ${Math.round(point.y - hop)}px, 0) rotate(${tilt}deg)`;
+    const tick = reduced ? 0 : Math.floor((acting ? now - actionStart : now) / POSE_MS);
+    const noShadow = Boolean(drag?.moved || flight);
+    const key = `${kind}:${pose}:${bearing}:${noShadow}:${pose === 'loaf' ? 0 : tick}`;
+    if (ctx && spriteKey !== key) {
+      spriteKey = key;
+      renderPetFrame(ctx, kind, palette, {
+        pose, tick, dir: bearing, noShadow,
+        blink: !reduced && tick % 32 === 0,
+        breath: !reduced && tick % 14 >= 7,
+        earTwitch: !reduced && tick % 23 === 0,
+      });
+    }
+  }
+
+  function cancelSchedule() {
+    if (frame !== null) win.cancelAnimationFrame(frame);
+    if (timer !== null) win.clearTimeout(timer);
+    frame = timer = null;
+    lastFrame = 0;
+  }
+
+  function schedule(now: number) {
+    if (doc.hidden || frame !== null || timer !== null) return;
+    if (reduced) {
+      if (actionActive(now)) timer = win.setTimeout(tick, actionStart + ACTION_DURATION - now);
+      else if (kind === 'cat' && host && now - restStart < LOAF_DELAY) timer = win.setTimeout(tick, restStart + LOAF_DELAY - now);
+      return;
+    }
+    if (flight || (!drag && (actionActive(now) || now < patrolUntil))) {
+      frame = win.requestAnimationFrame(update);
+    } else {
+      lastFrame = 0;
+      timer = win.setTimeout(tick, POSE_MS);
+    }
+  }
+
+  function tick() {
+    timer = null;
+    update(win.performance.now());
+  }
+
+  function update(now: number) {
+    frame = null;
+    const dt = lastFrame ? clamp((now - lastFrame) / FRAME_MS, 0, 2.2) : 1;
+    lastFrame = now;
+    if (flight) stepFlight(now, dt);
+    else if (!reduced && !drag && !actionActive(now) && host && canPatrol(host)) {
+      if (now >= patrolStart) {
+        patrolUntil = now + 1150;
+        patrolStart = now + 9800;
+        restStart = now;
+      }
+      if (now < patrolUntil) {
+        const step = stepPatrol(point.x, bearing, 0.42 * dt, host);
+        point.x = step.x;
+        bearing = step.dir;
+      }
+    }
+    render(now);
+    schedule(now);
+  }
+
+  function wake() {
+    cancelSchedule();
+    const now = win.performance.now();
+    render(now);
+    schedule(now);
+  }
+
+  function onMotionChange() {
+    const next = prefersReducedMotion();
+    if (reduced === next) return;
+    reduced = next;
+    tilt = 0;
+    if (reduced) settleFlight(win.performance.now());
+    wake();
+  }
+
+  function startAction() {
+    if (drag) return;
+    actionStart = restStart = win.performance.now();
+    wake();
+  }
+
+  function onPointerDown(event: PointerEvent) {
+    if (drag || event.button !== 0 || event.isPrimary === false) return;
+    scan();
+    drag = {
+      id: event.pointerId, start: { x: event.clientX, y: event.clientY },
+      offset: { x: event.clientX - point.x, y: event.clientY - point.y },
+      lastX: event.clientX, lastTime: event.timeStamp, moved: false,
+    };
+    dragSpeed = 0;
+    try {
+      entity.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Window listeners keep tracking the active pointer if capture is unavailable.
+    }
+  }
+
+  function findDropLanding(toY: number) {
+    const from = { x: point.x, y: Math.max(PET_BODY_HEIGHT, point.y - DROP_SNAP_DISTANCE) };
+    return findLanding(from, { x: point.x, y: toY });
+  }
+
+  function onPointerMove(event: PointerEvent) {
+    if (!drag || drag.id !== event.pointerId) return;
+    if (!drag.moved) {
+      if (Math.hypot(event.clientX - drag.start.x, event.clientY - drag.start.y) < 5) return;
+      drag.moved = true;
+      entity.classList.add('is-dragging');
+      setHost(null);
+      flight = null;
+      actionStart = -Infinity;
+    }
+    const dx = event.clientX - drag.lastX;
+    if (dx !== 0) {
+      const speed = dx * FRAME_MS / Math.max(event.timeStamp - drag.lastTime, 8);
+      dragSpeed = clamp(speed * 0.45, -11, 11);
+      if (Math.abs(speed) > 1) bearing = speed < 0 ? -1 : 1;
+      tilt = reduced ? 0 : clamp(speed * 0.85, -18, 18);
+      drag.lastX = event.clientX;
+      drag.lastTime = event.timeStamp;
+    }
+    point.x = clampToLedge(event.clientX - drag.offset.x, viewportLedge(win));
+    point.y = clamp(event.clientY - drag.offset.y, PET_BODY_HEIGHT, win.innerHeight);
+    wake();
+  }
+
+  function finishPointer(event: PointerEvent) {
+    if (!drag || drag.id !== event.pointerId) return;
+    if (event.type === 'pointerup') onPointerMove(event);
+    const { moved, lastTime } = drag;
+    drag = null;
+    entity.classList.remove('is-dragging');
+    tilt = 0;
+    if (entity.hasPointerCapture?.(event.pointerId)) entity.releasePointerCapture(event.pointerId);
+    if (moved) {
+      scan();
+      const now = win.performance.now();
+      const target = event.type === 'pointerup' ? findDropLanding(point.y) : null;
+      if (!target) beginFall(now, event.timeStamp - lastTime < 95 ? dragSpeed : 0);
+      else if (reduced || target.ledge.top === point.y) land(target, now);
+      else flight = { type: 'lift', target, from: { ...point }, start: now, duration: DROP_SNAP_DURATION, arc: 0 };
+      wake();
+    } else if (event.type === 'pointerup') startAction();
+  }
+
+  function onClick(event: MouseEvent) {
+    if (event.detail === 0) startAction();
+  }
+
+  const unsubscribeMotion = subscribeToMotionPreference(onMotionChange);
+  const themeObserver = new MutationObserver(() => {
+    palette = readPetPalette(doc, kind);
+    spriteKey = '';
+    onMotionChange();
+    render(win.performance.now());
+  });
+  themeObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-accent', 'data-motion'] });
+  entity.addEventListener('pointerdown', onPointerDown);
+  entity.addEventListener('lostpointercapture', finishPointer);
+  entity.addEventListener('click', onClick);
+  win.addEventListener('pointermove', onPointerMove, true);
+  win.addEventListener('pointerup', finishPointer, true);
+  win.addEventListener('pointercancel', finishPointer, true);
+  win.addEventListener(TWEAKS_OPEN_EVENT, onDrawerChange);
+  win.addEventListener('resize', onResize);
+  win.visualViewport?.addEventListener('resize', onResize);
+  win.addEventListener('scroll', onScroll, { capture: true, passive: true });
+  doc.addEventListener('visibilitychange', wake);
+
+  refreshRoute();
+  landAtDock(win.performance.now());
+  wake();
+
+  return {
+    refreshRoute,
+    setKind(next: ActivePetKind) {
+      if (kind === next) return;
+      kind = next;
+      palette = readPetPalette(doc, kind);
+      restStart = win.performance.now();
+      wake();
+    },
+    destroy() {
+      cancelSchedule();
+      unsubscribeMotion();
+      themeObserver.disconnect();
+      hostResize?.disconnect();
+      routeObserver?.disconnect();
+      entity.removeEventListener('pointerdown', onPointerDown);
+      entity.removeEventListener('lostpointercapture', finishPointer);
+      entity.removeEventListener('click', onClick);
+      win.removeEventListener('pointermove', onPointerMove, true);
+      win.removeEventListener('pointerup', finishPointer, true);
+      win.removeEventListener('pointercancel', finishPointer, true);
+      win.removeEventListener(TWEAKS_OPEN_EVENT, onDrawerChange);
+      win.removeEventListener('resize', onResize);
+      win.visualViewport?.removeEventListener('resize', onResize);
+      win.removeEventListener('scroll', onScroll, true);
+      doc.removeEventListener('visibilitychange', wake);
+    },
+  };
+}

@@ -2439,6 +2439,8 @@
 
 .tweaks-drawer {
   width: min(286px, calc(100vw - 32px));
+  max-height: max(96px, calc(100dvh - var(--topbar-height, var(--nav-height)) - 104px));
+  overflow-y: auto;
   padding: 16px;
   border-radius: var(--radius-lg);
   border: 1px solid var(--ink);
@@ -2487,22 +2489,29 @@
   font-size: 13px;
   color: var(--ink);
   font-weight: 500;
+  white-space: nowrap;
 }
 
-.tweaks-swatches {
+.tweaks-swatches,
+.tweaks-pets {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: none;
+  margin-inline-start: auto;
 }
 
-.tweaks-swatch {
+.tweaks-swatch,
+.tweaks-pet-btn {
   width: 22px;
   height: 22px;
   border-radius: 50%;
+  padding: 0;
+}
+
+.tweaks-swatch {
   border: 2px solid var(--bg);
   box-shadow: 0 0 0 1px var(--line-strong);
-  padding: 0;
-  transition: transform var(--duration-fast) var(--ease-out);
 }
 
 .tweaks-swatch.is-vermilion { background-color: var(--swatch-vermilion); }
@@ -2510,9 +2519,38 @@
 .tweaks-swatch.is-pine { background-color: var(--swatch-pine); }
 .tweaks-swatch.is-amber { background-color: var(--swatch-amber); }
 
-.tweaks-swatch[aria-pressed="true"] {
+.tweaks-swatch[aria-pressed="true"],
+.tweaks-pet-btn[aria-pressed="true"] {
   box-shadow: 0 0 0 2px var(--ink);
-  transform: scale(1.12);
+}
+
+.tweaks-pet-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--muted);
+}
+
+.tweaks-pet-btn.is-sprite {
+  border-color: transparent;
+}
+
+.tweaks-pet-btn.is-sprite:hover,
+.tweaks-pet-btn.is-sprite[aria-pressed="true"] {
+  background: var(--card);
+}
+
+.tweaks-pet-btn.is-off:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.tweaks-pet-btn canvas {
+  display: block;
+  image-rendering: pixelated;
+  filter: var(--pet-icon-shadow);
 }
 
 .tweaks-seg {

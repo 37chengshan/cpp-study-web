@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { SlidersHorizontal, X } from 'lucide-react';
+import { PET_LABELS } from '../../pets/sprites';
 import type { ThemeMode } from '../../types';
 import {
   applyTweaks,
   loadTweaks,
+  TWEAKS_EVENT,
+  TWEAKS_OPEN_EVENT,
   type AccentId,
   type ParticleDensity,
+  type PetKind,
   type TweaksState,
 } from '../../utils/tweaks';
+import { PetMiniIcon } from '../pets/PetMiniIcon';
 
 interface TweaksPanelProps {
   theme: ThemeMode;
@@ -20,16 +25,23 @@ const ACCENT_OPTIONS: Array<{ id: AccentId; label: string; className: string }> 
   { id: 'pine', label: '松绿', className: 'is-pine' },
   { id: 'amber', label: '琥珀', className: 'is-amber' },
 ];
+const PET_OPTIONS: PetKind[] = ['off', 'crab', 'cat', 'dragon', 'whale'];
 
 export function TweaksPanel({ theme, onSetTheme }: TweaksPanelProps) {
   const [open, setOpen] = useState(false);
-  const [tweaks, setTweaks] = useState<TweaksState>(() => {
-    const initial = loadTweaks();
-    applyTweaks(initial, false);
-    return initial;
-  });
+  const [tweaks, setTweaks] = useState(loadTweaks);
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    const onTweaks = (event: Event) => setTweaks((event as CustomEvent<TweaksState>).detail);
+    window.addEventListener(TWEAKS_EVENT, onTweaks);
+    return () => window.removeEventListener(TWEAKS_EVENT, onTweaks);
+  }, []);
+
+  useLayoutEffect(() => {
+    window.dispatchEvent(new CustomEvent(TWEAKS_OPEN_EVENT, { detail: { open } }));
+  }, [open]);
 
   const closePanel = useCallback((restoreFocus: boolean) => {
     if (restoreFocus) {
@@ -47,7 +59,9 @@ export function TweaksPanel({ theme, onSetTheme }: TweaksPanelProps) {
       }
     };
     const onPointerDown = (e: PointerEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target;
+      if (target instanceof Element && target.closest('[data-pixel-pet-entity="true"]')) return;
+      if (target instanceof Node && containerRef.current && !containerRef.current.contains(target)) {
         closePanel(false);
       }
     };
@@ -60,8 +74,7 @@ export function TweaksPanel({ theme, onSetTheme }: TweaksPanelProps) {
   }, [open, closePanel]);
 
   const updateTweaks = (patch: Partial<TweaksState>) => {
-    const next = applyTweaks({ ...tweaks, ...patch });
-    setTweaks(next);
+    applyTweaks({ ...tweaks, ...patch });
   };
 
   return (
@@ -177,6 +190,25 @@ export function TweaksPanel({ theme, onSetTheme }: TweaksPanelProps) {
                 onClick={() => updateTweaks({ density: val })}
               >
                 {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="tweaks-row">
+          <span className="tweaks-label">桌宠</span>
+          <div className="tweaks-pets" role="group" aria-label="桌宠切换">
+            {PET_OPTIONS.map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                className={`tweaks-pet-btn ${kind === 'off' ? 'is-off' : 'is-sprite'}`}
+                title={PET_LABELS[kind]}
+                aria-label={PET_LABELS[kind]}
+                aria-pressed={tweaks.pet === kind}
+                onClick={() => updateTweaks({ pet: kind })}
+              >
+                {kind === 'off' ? <X size={12} strokeWidth={1.5} aria-hidden="true" /> : <PetMiniIcon kind={kind} />}
               </button>
             ))}
           </div>

@@ -1,24 +1,29 @@
 export type AccentId = 'vermilion' | 'indigo' | 'pine' | 'amber';
 export type MotionPref = 'on' | 'off';
 export type ParticleDensity = 0.7 | 1 | 1.4;
+export type PetKind = 'off' | 'crab' | 'cat' | 'dragon' | 'whale';
 
 export interface TweaksState {
   accent: AccentId;
   motion: MotionPref;
   density: ParticleDensity;
+  pet: PetKind;
 }
 
 export const TWEAKS_STORAGE_KEY = 'cpp-study-web:tweaks';
 export const TWEAKS_EVENT = 'cpp-tweaks-change';
+export const TWEAKS_OPEN_EVENT = 'cpp-tweaks-open-change';
 
 export const DEFAULT_TWEAKS: TweaksState = {
   accent: 'vermilion',
   motion: 'on',
   density: 1,
+  pet: 'crab',
 };
 
 const VALID_ACCENTS = new Set<AccentId>(['vermilion', 'indigo', 'pine', 'amber']);
 const VALID_DENSITIES = new Set<ParticleDensity>([0.7, 1, 1.4]);
+const VALID_PETS = new Set<PetKind>(['off', 'crab', 'cat', 'dragon', 'whale']);
 
 export function parseTweaks(raw: unknown): TweaksState {
   if (typeof raw !== 'object' || raw === null) return { ...DEFAULT_TWEAKS };
@@ -27,7 +32,8 @@ export function parseTweaks(raw: unknown): TweaksState {
   const motion: MotionPref = obj.motion === 'off' ? 'off' : 'on';
   const densityNum = Number(obj.density) as ParticleDensity;
   const density = VALID_DENSITIES.has(densityNum) ? densityNum : DEFAULT_TWEAKS.density;
-  return { accent, motion, density };
+  const pet = VALID_PETS.has(obj.pet as PetKind) ? (obj.pet as PetKind) : DEFAULT_TWEAKS.pet;
+  return { accent, motion, density, pet };
 }
 
 export function loadTweaks(): TweaksState {
