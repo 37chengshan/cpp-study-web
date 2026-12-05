@@ -9,7 +9,7 @@ import {
   FileSpreadsheet,
   FlaskConical,
 } from 'lucide-react';
-import { getChapterById } from '../data/chapters';
+import { getChapterCatalogEntry } from '../data/chapterCatalog';
 import { ROADMAP_DAYS } from '../data/roadmap';
 import { ExamCountdown } from '../components/common/ExamCountdown';
 import { useStudyStore } from '../store';
@@ -178,7 +178,7 @@ export function RoadmapPage() {
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {item.chapterIds.length <= 4 ? (
                   item.chapterIds.map((chId) => {
-                    const ch = getChapterById(chId);
+                    const ch = getChapterCatalogEntry(chId);
                     const secId = ch?.sections[0]?.id;
                     if (!ch || !secId) return null;
                     return (

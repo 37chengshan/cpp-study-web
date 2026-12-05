@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type MutableRefObject } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Search, X } from 'lucide-react';
 import type { SearchHit } from '../../types';
@@ -7,7 +7,8 @@ import { useAnimatedModal } from './useAnimatedModal';
 interface SearchModalProps {
   open: boolean;
   onClose: () => void;
-  onSearch: (query: string) => SearchHit[];
+  onExited: () => void;
+  draft: MutableRefObject<string>;
 }
 
 const SUGGESTIONS = ['深拷贝', '约瑟夫环', '虚函数表', '线程池', '三次握手', 'SQL'];
@@ -19,16 +20,40 @@ const KIND_LABEL: Record<SearchHit['kind'], string> = {
   lab: '实验室',
 };
 
-export function SearchModal({ open, onClose, onSearch }: SearchModalProps) {
-  const [query, setQuery] = useState('');
+type SearchContent = (query: string) => SearchHit[];
+let cachedSearch: SearchContent | undefined;
+
+export function SearchModal({ open, onClose, onExited, draft }: SearchModalProps) {
+  const [query, setQuery] = useState(draft.current);
+  const [search, setSearch] = useState(() => cachedSearch);
+  const [loadFailed, setLoadFailed] = useState(false);
   const navigate = useNavigate();
   const { rendered, dialogProps, panelRef } = useAnimatedModal(open, onClose);
 
+  useEffect(() => {
+    if (!rendered) onExited();
+  }, [rendered, onExited]);
+
+  useEffect(() => {
+    if (!open || search) return;
+    let active = true;
+    void import('../../data/searchContent').then(({ searchCourseContent }) => {
+      cachedSearch = searchCourseContent;
+      if (active) setSearch(() => searchCourseContent);
+    }, () => {
+      if (active) setLoadFailed(true);
+    });
+    return () => { active = false; };
+  }, [open, search]);
+
+  const updateQuery = (value: string) => {
+    draft.current = value;
+    setQuery(value);
+  };
+  const term = query.trim();
   const hits = useMemo(() => {
-    const q = query.trim();
-    if (!q) return [];
-    return onSearch(q).slice(0, 24);
-  }, [query, onSearch]);
+    return term && search ? search(term).slice(0, 24) : [];
+  }, [term, search]);
 
   if (!rendered) return null;
 
@@ -68,7 +93,7 @@ export function SearchModal({ open, onClose, onSearch }: SearchModalProps) {
           style={{ width: '100%' }}
           value={query}
           placeholder="输入关键词：如 const 指针、约瑟夫环、虚析构、Sensor、三次握手..."
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => updateQuery(e.target.value)}
         />
 
         <div className="search-chips">
@@ -80,7 +105,7 @@ export function SearchModal({ open, onClose, onSearch }: SearchModalProps) {
               key={term}
               type="button"
               className="search-chip-btn"
-              onClick={() => setQuery(term)}
+              onClick={() => updateQuery(term)}
             >
               {term}
             </button>
@@ -88,15 +113,21 @@ export function SearchModal({ open, onClose, onSearch }: SearchModalProps) {
         </div>
 
         <div className="search-results-list">
-          {!query.trim() && (
+          {!term && (
             <p style={{ color: 'var(--muted)', fontSize: 14, margin: '8px 0 0' }}>
               可搜 12 章核心讲义、PPT 原题、模拟题、7 个交互实验室与逐行追踪器。
             </p>
           )}
 
-          {query.trim() && hits.length === 0 && (
+          {term && !search && (
+            <p role="status" style={{ color: 'var(--muted)', fontSize: 14, margin: '8px 0 0' }}>
+              {loadFailed ? '搜索内容加载失败，请关闭后重试。' : '正在加载搜索内容...'}
+            </p>
+          )}
+
+          {term && search && hits.length === 0 && (
             <p style={{ color: 'var(--muted)', fontSize: 14, margin: '8px 0 0' }}>
-              没有找到与“{query.trim()}”相关的条目，试着换一个简称（如 `vptr`、`new`、`lock_guard`）。
+              没有找到与“{term}”相关的条目，试着换一个简称（如 `vptr`、`new`、`lock_guard`）。
             </p>
           )}
 

@@ -8,15 +8,11 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.replaceAll('\\', '/').includes('/node_modules/gsap/')) return 'gsap';
-          if (id.includes('node_modules/@supabase')) return 'supabase';
-          if (id.includes('node_modules')) return 'vendor';
-          if (id.includes('/src/data/chapters/') || id.includes('\\src\\data\\chapters\\')) {
-            return 'chapters';
-          }
-          if (id.includes('/src/data/questions/') || id.includes('\\src\\data\\questions\\')) {
-            return 'questions';
-          }
+          const path = id.replaceAll('\\', '/');
+          if (path.includes('/node_modules/gsap/')) return 'gsap';
+          if (path.includes('/node_modules/@supabase/')) return 'supabase';
+          if (path.includes('/node_modules/')) return 'vendor';
+          if (path.includes('/src/data/questions/')) return 'questions';
         },
       },
     },

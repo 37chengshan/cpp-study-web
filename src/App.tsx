@@ -1,5 +1,5 @@
 import {
-  Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState,
+  Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
   type ComponentType, type MouseEvent,
 } from 'react';
 import { flushSync } from 'react-dom';
@@ -11,50 +11,57 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router-dom';
-import { CloudSyncModal, SearchModal, TopNav, TweaksPanel } from './components/layout';
+import { ChunkErrorBoundary } from './components/common/ChunkErrorBoundary';
+import type { CloudSyncDraft } from './components/layout/CloudSyncModal';
+import { TopNav } from './components/layout/TopNav';
+import { TweaksPanel } from './components/layout/TweaksPanel';
 import { PixelPetStage } from './components/pets/PixelPetStage';
-import { CHAPTERS } from './data/chapters';
-import { LABS_META } from './data/labsMeta';
-import { ALL_QUESTIONS } from './data/questions';
-import { getMistakeQueue, searchAllContent } from './engine';
+import { countCurrentMistakes } from './data/questionCatalog';
 import { StudyStoreProvider, useStudyStore } from './store';
+import { createLoadableComponent } from './utils/loadableComponent';
 import { prefersReducedMotion, subscribeToMotionPreference } from './utils/motion';
 import {
   getNavDirection, NavDirectionProvider, type NavDirectionState, type TopNavPath,
 } from './utils/navDirection';
 import { usePointerMicroEffects } from './utils/pointerEffects';
 
-function createTabRoute(load: () => Promise<ComponentType>) {
-  let resolved: ComponentType | undefined;
-  let loading: Promise<ComponentType> | undefined;
-  const preload = () => loading ??= load().then((Page) => {
-    resolved = Page;
-    return Page;
-  }, (error: unknown) => {
-    loading = undefined;
-    throw error;
-  });
-  const LazyPage = lazy(() => preload().then((Page) => ({ default: Page })));
-  // Keep the first direct render lazy, but let a preloaded tab commit in the snapshot.
-  const Page = () => {
-    const [LoadedPage] = useState(() => resolved ?? LazyPage);
-    return <LoadedPage />;
-  };
-  return { Page, preload };
+function createTabRoute(load: () => Promise<ComponentType>, prefetch?: () => Promise<unknown>) {
+  const { Component: Page, preload, isReady } = createLoadableComponent(load);
+  return { Page, preload, isReady, prefetch: prefetch ?? preload };
+}
+
+function createQuestionTabRoute(
+  loadPage: () => Promise<ComponentType<{ bank: typeof import('./data/questions') }>>,
+) {
+  return createTabRoute(async () => {
+    const [Page, bank] = await Promise.all([loadPage(), import('./data/questions')]);
+    return () => <Page bank={bank} />;
+  }, loadPage);
 }
 
 const TAB_ROUTES = {
   '/': createTabRoute(() => import('./pages/HomePage').then((m) => m.HomePage)),
   '/labs': createTabRoute(() => import('./pages/LabsHubPage').then((m) => m.LabsHubPage)),
-  '/quiz': createTabRoute(() => import('./pages/QuizHubPage').then((m) => m.QuizHubPage)),
-  '/mistakes': createTabRoute(() => import('./pages/MistakeBookPage').then((m) => m.MistakeBookPage)),
-  '/mock': createTabRoute(() => import('./pages/MockExamPage').then((m) => m.MockExamPage)),
+  '/quiz': createQuestionTabRoute(() => import('./pages/QuizHubPage').then((m) => m.QuizHubPage)),
+  '/mistakes': createQuestionTabRoute(() => import('./pages/MistakeBookPage').then((m) => m.MistakeBookPage)),
+  '/mock': createQuestionTabRoute(() => import('./pages/MockExamPage').then((m) => m.MockExamPage)),
   '/roadmap': createTabRoute(() => import('./pages/RoadmapPage').then((m) => m.RoadmapPage)),
 } satisfies Record<TopNavPath, ReturnType<typeof createTabRoute>>;
 
-const SectionStudyPage = lazy(() =>
-  import('./pages/SectionStudyPage').then((m) => ({ default: m.SectionStudyPage }))
+const { Component: SectionStudyPage } = createLoadableComponent(() =>
+  import('./pages/SectionStudyPage').then((m) => m.SectionStudyPage),
 );
+
+const { Component: SearchModal, preload: preloadSearch } = createLoadableComponent(() =>
+  import('./components/layout/SearchModal').then((m) => m.SearchModal),
+);
+const { Component: CloudSyncModal, preload: preloadSync } = createLoadableComponent(() =>
+  import('./components/layout/CloudSyncModal').then((m) => m.CloudSyncModal),
+);
+type ModalKind = 'search' | 'sync';
+
+function prefetchSearch() { void preloadSearch().catch(() => undefined); }
+function prefetchSync() { void preloadSync().catch(() => undefined); }
 
 const TRACKED_PREFIXES = ['/study', '/labs', '/quiz', '/mistakes', '/mock', '/roadmap'];
 
@@ -79,8 +86,31 @@ function AppShell() {
     syncNow,
   } = useStudyStore();
 
-  const [modal, setModal] = useState<'search' | 'sync' | null>(null);
-  const closeModal = useCallback(() => setModal(null), []);
+  const [modal, setModal] = useState<{ kind: ModalKind; open: boolean } | null>(null);
+  const searchDraft = useRef('');
+  const cloudDraft = useRef<CloudSyncDraft>({ importText: '', showPasteBox: false });
+  const [cloudPassphrase, setCloudPassphrase] = useState('');
+  const cloudPassphraseVersion = useRef(0);
+  const updateCloudPassphrase = useCallback((value: string) => {
+    cloudPassphraseVersion.current++;
+    setCloudPassphrase(value);
+  }, []);
+  const handleConnectCloudSync = useCallback(async (submitted: string) => {
+    const submitVersion = cloudPassphraseVersion.current;
+    const result = await connectCloudSync(submitted);
+    if (result.ok && cloudPassphraseVersion.current === submitVersion) {
+      updateCloudPassphrase('');
+    }
+    return result;
+  }, [connectCloudSync, updateCloudPassphrase]);
+  const closeModal = useCallback(() => {
+    setModal((current) => current?.open ? { ...current, open: false } : current);
+  }, []);
+  const removeClosedModal = useCallback(() => {
+    setModal((current) => current?.open ? current : null);
+  }, []);
+  const openSearch = useCallback(() => setModal({ kind: 'search', open: true }), []);
+  const openSync = useCallback(() => setModal({ kind: 'sync', open: true }), []);
 
   const location = useLocation();
   const navigate = useNavigate();
@@ -142,15 +172,6 @@ function AppShell() {
     };
   }, [cancelNavigation, skipTransition]);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      Object.values(TAB_ROUTES).forEach(({ preload }) => {
-        void preload().catch(() => undefined);
-      });
-    }, 900);
-    return () => window.clearTimeout(timer);
-  }, []);
-
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
   }, [location.pathname]);
@@ -168,7 +189,10 @@ function AppShell() {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setModal((current) => current === 'sync' ? current : current === 'search' ? null : 'search');
+        setModal((current) => {
+          if (current?.open) return current.kind === 'sync' ? current : { ...current, open: false };
+          return { kind: 'search', open: true };
+        });
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -176,31 +200,27 @@ function AppShell() {
   }, []);
 
   const handlePrefetchTab = useCallback((to: TopNavPath) => {
-    void TAB_ROUTES[to].preload().catch(() => undefined);
+    void TAB_ROUTES[to].prefetch().catch(() => undefined);
   }, []);
 
   const handleNavigateTab = useCallback(
-    async (to: TopNavPath, e: MouseEvent<HTMLAnchorElement>) => {
+    (to: TopNavPath, e: MouseEvent<HTMLAnchorElement>) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
         return;
       }
       cancelNavigation();
       const direction = getNavDirection(location.pathname, to);
+      const target = TAB_ROUTES[to];
+      if (!target.isReady()) {
+        e.preventDefault();
+        navigate(to);
+        void target.preload().catch(() => undefined);
+        return;
+      }
       if (direction === 'initial' || prefersReducedMotion() || !document.startViewTransition) return;
 
       e.preventDefault();
       const request = navRequest.current;
-      try {
-        await TAB_ROUTES[to].preload();
-      } catch {
-        if (request === navRequest.current) navigate(to);
-        return;
-      }
-      if (request !== navRequest.current) return;
-      if (prefersReducedMotion()) {
-        navigate(to);
-        return;
-      }
 
       document.documentElement.dataset.vtDir = direction;
       try {
@@ -231,7 +251,7 @@ function AppShell() {
     [cancelNavigation, location.pathname, navigate, skipTransition]
   );
 
-  const mistakeCount = getMistakeQueue(ALL_QUESTIONS, state.questionRecords).length;
+  const mistakeCount = useMemo(() => countCurrentMistakes(state.questionRecords), [state.questionRecords]);
   const routeStageKey = getRouteGroup(location.pathname);
 
   return (
@@ -244,8 +264,10 @@ function AppShell() {
           mistakeCount={mistakeCount}
           onToggleTheme={toggleTheme}
           onToggleClosedBook={toggleClosedBookMode}
-          onOpenSearch={() => setModal('search')}
-          onOpenSync={() => setModal('sync')}
+          onOpenSearch={openSearch}
+          onOpenSync={openSync}
+          onPrefetchSearch={prefetchSearch}
+          onPrefetchSync={prefetchSync}
           onNavigateTab={handleNavigateTab}
           onPrefetchTab={handlePrefetchTab}
         />
@@ -259,22 +281,22 @@ function AppShell() {
               if (event.target === event.currentTarget) setAnimateRouteStage(false);
             }}
           >
-            <Suspense
-              fallback={
+            <ChunkErrorBoundary resetKey={fullPath} label="页面模块" className="page-measure">
+              <Suspense fallback={
                 <main className="page-measure" data-route-loading>
-                  <p style={{ color: 'var(--muted)' }}>正在加载页面模块...</p>
+                  <p role="status" aria-busy="true" style={{ color: 'var(--muted)' }}>正在加载页面模块...</p>
                 </main>
-              }
-            >
-              <Routes>
-                {Object.entries(TAB_ROUTES).map(([path, { Page }]) => (
-                  <Route key={path} path={path} element={<Page />} />
-                ))}
-                <Route path="/study/:chapterId/:sectionId" element={<SectionStudyPage />} />
-                <Route path="/study/:chapterId" element={<SectionStudyPage />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            </Suspense>
+              }>
+                <Routes>
+                  {Object.entries(TAB_ROUTES).map(([path, { Page }]) => (
+                    <Route key={path} path={path} element={<Page />} />
+                  ))}
+                  <Route path="/study/:chapterId/:sectionId" element={<SectionStudyPage />} />
+                  <Route path="/study/:chapterId" element={<SectionStudyPage />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              </Suspense>
+            </ChunkErrorBoundary>
           </div>
         </div>
 
@@ -285,26 +307,41 @@ function AppShell() {
           </div>
         </footer>
 
-        <SearchModal
-          open={modal === 'search'}
-          onClose={closeModal}
-          onSearch={(query) =>
-            searchAllContent(query, CHAPTERS, ALL_QUESTIONS, LABS_META)
-          }
-        />
-
-        <CloudSyncModal
-          open={modal === 'sync'}
-          onClose={closeModal}
-          syncStatus={syncStatus}
-          passphraseSet={passphraseSet}
-          onConnect={connectCloudSync}
-          onDisconnect={disconnectCloudSync}
-          onSyncNow={syncNow}
-          onExportJson={exportBackupJson}
-          onImportJson={importBackupJson}
-          onResetProgress={resetProgress}
-        />
+        {modal && (
+          <ChunkErrorBoundary
+            resetKey={`${modal.kind}:${modal.open}`}
+            label={modal.kind === 'search' ? '全局搜索' : '云同步与备份'}
+            dialog={{ open: modal.open, onDismiss: () => setModal(null) }}
+          >
+            <Suspense fallback={null}>
+              {modal.kind === 'search' ? (
+                <SearchModal
+                  open={modal.open}
+                  onClose={closeModal}
+                  onExited={removeClosedModal}
+                  draft={searchDraft}
+                />
+              ) : (
+                <CloudSyncModal
+                  open={modal.open}
+                  onClose={closeModal}
+                  onExited={removeClosedModal}
+                  draft={cloudDraft}
+                  syncStatus={syncStatus}
+                  passphraseSet={passphraseSet}
+                  passphrase={cloudPassphrase}
+                  onPassphraseChange={updateCloudPassphrase}
+                  onConnect={handleConnectCloudSync}
+                  onDisconnect={disconnectCloudSync}
+                  onSyncNow={syncNow}
+                  onExportJson={exportBackupJson}
+                  onImportJson={importBackupJson}
+                  onResetProgress={resetProgress}
+                />
+              )}
+            </Suspense>
+          </ChunkErrorBoundary>
+        )}
 
         <TweaksPanel theme={state.theme} onSetTheme={setTheme} />
         <PixelPetStage routeKey={location.key} />

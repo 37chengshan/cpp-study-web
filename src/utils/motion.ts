@@ -1,13 +1,9 @@
 import { useEffect, useLayoutEffect } from 'react';
 import type { DependencyList, RefObject } from 'react';
-import { gsap } from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { TWEAKS_EVENT } from './tweaks';
 
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
-
-if (typeof window !== 'undefined') gsap.registerPlugin(ScrollTrigger);
 
 export function prefersReducedMotion() {
   if (typeof window === 'undefined') return false;
@@ -27,61 +23,113 @@ export function subscribeToMotionPreference(listener: () => void) {
   };
 }
 
-export function useGsapContext<T extends Element>(
-  scopeRef: RefObject<T>,
-  setup: (scope: T, context: gsap.Context, reduced: boolean) => void,
-  deps: DependencyList,
-  refresh = false,
-) {
+export function useRevealBatch(scopeRef: RefObject<HTMLElement>, selector: string, deps: DependencyList) {
   useBrowserLayoutEffect(() => {
     const scope = scopeRef.current;
-    if (!scope) return;
-    const preference = window.matchMedia?.(reducedMotionQuery);
-    let context: gsap.Context;
+    if (!scope || !('IntersectionObserver' in window) || !('animate' in Element.prototype)) return;
+
+    const awaitingEntry = new Set<Element>();
+    const animations = new Set<Animation>();
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const { target, boundingClientRect, rootBounds, isIntersecting } = entry;
+        if (!awaitingEntry.has(target)) {
+          // Only reveal items that started below the viewport, like the previous scroll trigger.
+          if (!isIntersecting && boundingClientRect.top >= (rootBounds?.bottom ?? window.innerHeight)) {
+            awaitingEntry.add(target);
+          } else {
+            observer.unobserve(target);
+          }
+          continue;
+        }
+        if (!isIntersecting) continue;
+        observer.unobserve(target);
+        awaitingEntry.delete(target);
+        if (target.contains(document.activeElement) || prefersReducedMotion()) continue;
+
+        const animation = target.animate(
+          [
+            { opacity: 0.6, translate: '0 12px' },
+            { opacity: 1, translate: '0 0' },
+          ],
+          { duration: 320, easing: 'cubic-bezier(0.215, 0.61, 0.355, 1)' },
+        );
+        animations.add(animation);
+        animation.onfinish = () => { animations.delete(animation); };
+      }
+    });
+    const clear = () => {
+      observer.disconnect();
+      awaitingEntry.clear();
+      for (const animation of animations) animation.cancel();
+      animations.clear();
+    };
     const install = () => {
-      context?.revert();
-      context = gsap.context((current) => setup(scope, current, prefersReducedMotion()), scope);
-      if (refresh) ScrollTrigger.refresh(true);
+      clear();
+      if (!prefersReducedMotion()) scope.querySelectorAll(selector).forEach((card) => observer.observe(card));
     };
     install();
-    preference?.addEventListener('change', install);
-    window.addEventListener(TWEAKS_EVENT, install);
+    const unsubscribe = subscribeToMotionPreference(install);
     return () => {
-      preference?.removeEventListener('change', install);
-      window.removeEventListener(TWEAKS_EVENT, install);
-      context?.revert();
+      unsubscribe();
+      clear();
     };
-  }, [scopeRef, refresh, ...deps]);
+  }, [scopeRef, selector, ...deps]);
 }
 
-export function useRevealBatch(scopeRef: RefObject<HTMLElement>, selector: string, deps: DependencyList) {
-  useGsapContext(scopeRef, (scope, context, reduced) => {
-    if (reduced) return;
-    const cards = Array.from(scope.querySelectorAll<HTMLElement>(selector)).filter(
-      (card) => card.getBoundingClientRect().top >= window.innerHeight,
-    );
-    if (!cards.length) return;
-    ScrollTrigger.batch(cards, {
-      start: 'top bottom',
-      once: true,
-      onEnter: (entries) => context.add(() => {
-        gsap.fromTo(entries.filter((entry) => !entry.contains(document.activeElement)),
-          { opacity: 0.6, y: 12 },
-          { opacity: 1, y: 0, duration: 0.32, ease: 'power2.out', overwrite: true, clearProps: 'opacity,transform' });
-      }),
-    });
-  }, [selector, ...deps], true);
-}
+export function useScrollProgressBar(
+  barRef: RefObject<HTMLElement>,
+  containerRef: RefObject<HTMLElement>,
+  sectionId: string,
+  contentReady: boolean,
+) {
+  useBrowserLayoutEffect(() => {
+    const container = containerRef.current;
+    const bar = barRef.current;
+    if (!container || !bar) return;
 
-export function useScrollProgressBar(barRef: RefObject<HTMLElement>, containerRef: RefObject<HTMLElement>, key: string) {
-  useGsapContext(containerRef, (container, _context, reduced) => {
-    if (!barRef.current) return;
-    gsap.fromTo(barRef.current, { scaleX: 0 }, {
-      scaleX: 1,
-      ease: 'none',
-      scrollTrigger: { trigger: container, start: 'top top', end: 'bottom bottom', scrub: reduced || 0.15 },
-    });
-  }, [barRef, key], true);
+    let frame = 0;
+    let needsMeasurement = true;
+    let start = 0;
+    let distance = 0;
+    let previous = -1;
+    const update = () => {
+      frame = 0;
+      const scroll = window.scrollY;
+      if (needsMeasurement) {
+        const bounds = container.getBoundingClientRect();
+        start = scroll + bounds.top;
+        distance = bounds.height - window.innerHeight;
+        bar.dataset.scrollable = String(distance > 0);
+        needsMeasurement = false;
+      }
+      // If the whole article fits in the viewport, keep the progress bar hidden.
+      const progress = distance > 0 ? Math.max(0, Math.min(1, (scroll - start) / distance)) : 0;
+      if (progress !== previous) {
+        bar.style.transform = `scaleX(${progress})`;
+        previous = progress;
+      }
+    };
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(update);
+    };
+    const invalidate = () => {
+      needsMeasurement = true;
+      schedule();
+    };
+    const sizeObserver = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(invalidate);
+    sizeObserver?.observe(container);
+    sizeObserver?.observe(document.body);
+    update();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', invalidate, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', invalidate);
+      sizeObserver?.disconnect();
+      window.cancelAnimationFrame(frame);
+      bar.style.removeProperty('transform');
+      delete bar.dataset.scrollable;
+    };
+  }, [barRef, containerRef, sectionId, contentReady]);
 }
-
-export { gsap };

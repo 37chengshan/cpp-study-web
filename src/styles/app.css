@@ -1842,7 +1842,7 @@
   height: 3px;
   pointer-events: none;
 }
-.reading-progress span { display: block; height: 100%; transform: scaleX(0); transform-origin: left; background: var(--accent); }
+.reading-progress span { display: block; height: 100%; transform: scaleX(0); transform-origin: left; background: var(--accent); transition: transform 150ms var(--ease-out); }
 
 .labs-hub .band-header { margin-bottom: 12px; }
 .labs-hub .band-header h1 { font-size: clamp(23px, 4vw, 34px); line-height: 1.25; }

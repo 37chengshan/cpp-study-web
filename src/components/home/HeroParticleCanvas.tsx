@@ -223,7 +223,38 @@ function sampleConceptConstellation(
   return targets;
 }
 
+const sceneTargetCache = new Map<string, SamplePoint[]>();
+const MAX_CACHED_SCENE_TARGETS = 12;
+
 function sampleSceneTargets(
+  scene: ParticleScene,
+  W: number,
+  H: number,
+  density: ParticleDensity,
+  morphKind: MorphKind,
+): SamplePoint[] {
+  const key = `${scene}|${W}|${H}|${density}|${morphKind}`;
+  const cached = sceneTargetCache.get(key);
+  if (cached) {
+    sceneTargetCache.delete(key);
+    sceneTargetCache.set(key, cached);
+    return cached.map((point) => ({ ...point }));
+  }
+
+  const targets = rasterizeSceneTargets(scene, W, H, density, morphKind);
+  // A font that is still loading can change the glyph mask on the next paint.
+  if (targets.length && document.fonts?.status !== 'loading') {
+    if (sceneTargetCache.size === MAX_CACHED_SCENE_TARGETS) {
+      const oldest = sceneTargetCache.keys().next().value;
+      if (oldest !== undefined) sceneTargetCache.delete(oldest);
+    }
+    sceneTargetCache.set(key, targets);
+    return targets.map((point) => ({ ...point }));
+  }
+  return targets;
+}
+
+function rasterizeSceneTargets(
   scene: ParticleScene,
   W: number,
   H: number,
@@ -842,11 +873,13 @@ export function HeroParticleCanvas() {
     build('initial', true);
     syncLoop();
 
-    document.fonts?.ready?.then(() => {
-      if (disposed) return;
-      build('reflow', true);
-      syncLoop();
-    });
+    if (document.fonts?.status === 'loading') {
+      document.fonts.ready.then(() => {
+        if (disposed) return;
+        build('reflow', true);
+        syncLoop();
+      });
+    }
 
     return () => {
       disposed = true;

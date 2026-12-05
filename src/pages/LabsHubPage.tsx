@@ -1,12 +1,14 @@
 import { ModuleTitle, type TitleSegment } from '../components/common/ModuleTitle';
 import { SegmentedTabs } from '../components/common/SegmentedTabs';
-import { useEffect, useState } from 'react';
+import { ChunkErrorBoundary } from '../components/common/ChunkErrorBoundary';
+import { Suspense, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, FlaskConical, PlayCircle } from 'lucide-react';
-import { getChapterById } from '../data/chapters';
+import { getChapterCatalogEntry } from '../data/chapterCatalog';
 import { LABS_META } from '../data/labsMeta';
-import { CODE_TRACER_SCENES } from '../data/tracers';
-import { CodeExecutionTracer, LabStage } from '../components/labs';
+import { TRACER_IDS } from '../data/tracerCatalog';
+import { LabStage, preloadLabById } from '../components/labs/LabStage';
+import { preloadTracerHub, TracerHubPanel } from '../components/labs/loadTracerPanels';
 import type { LabId } from '../types';
 
 type HubMode = 'labs' | 'tracers';
@@ -26,55 +28,48 @@ const labIndexLabels: Record<LabId, string> = {
   'tcp-socket': 'TCP 与 Socket',
 };
 
+function prefetchLab(labId: LabId) {
+  void preloadLabById(labId).catch(() => undefined);
+}
+
+function prefetchTracers() {
+  void preloadTracerHub().catch(() => undefined);
+}
+
 export function LabsHubPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialTracer = searchParams.get('tracer');
-  const initialLab = searchParams.get('lab') as LabId | null;
+  const tracerParam = searchParams.get('tracer');
+  const labParam = searchParams.get('lab');
+  const requestedTracer = tracerParam && TRACER_IDS.includes(tracerParam) ? tracerParam : undefined;
+  const requestedLab = LABS_META.find((lab) => lab.id === labParam);
 
-  const [mode, setMode] = useState<HubMode>(initialTracer ? 'tracers' : 'labs');
-  const [activeLabId, setActiveLabId] = useState<LabId>(
-    LABS_META.some((l) => l.id === initialLab)
-      ? (initialLab as LabId)
-      : LABS_META[0].id
-  );
-  const [activeTracerId, setActiveTracerId] = useState<string>(
-    CODE_TRACER_SCENES.some((t) => t.id === initialTracer)
-      ? (initialTracer as string)
-      : CODE_TRACER_SCENES[0].id
-  );
+  const [lastMode, setLastMode] = useState<HubMode>(tracerParam ? 'tracers' : 'labs');
+  const [activeLabId, setActiveLabId] = useState<LabId>(requestedLab?.id ?? LABS_META[0].id);
+  const [activeTracerId, setActiveTracerId] = useState(requestedTracer ?? TRACER_IDS[0]);
+  const mode: HubMode = requestedTracer ? 'tracers' : requestedLab ? 'labs' : lastMode;
+  const currentTracerId = requestedTracer ?? activeTracerId;
+
+  const currentLab = (mode === 'labs' ? requestedLab : undefined) ??
+    LABS_META.find((lab) => lab.id === activeLabId) ?? LABS_META[0];
 
   useEffect(() => {
-    const tracerParam = searchParams.get('tracer');
-    const labParam = searchParams.get('lab') as LabId | null;
-    if (tracerParam && CODE_TRACER_SCENES.some((t) => t.id === tracerParam)) {
-      setMode('tracers');
-      setActiveTracerId(tracerParam);
-    } else if (labParam && LABS_META.some((l) => l.id === labParam)) {
-      setMode('labs');
-      setActiveLabId(labParam);
+    if (requestedTracer) {
+      setLastMode('tracers');
+      setActiveTracerId(requestedTracer);
+    } else if (requestedLab) {
+      setLastMode('labs');
+      setActiveLabId(requestedLab.id);
     }
-  }, [searchParams]);
+  }, [requestedTracer, requestedLab]);
 
-  const currentLab =
-    LABS_META.find((l) => l.id === activeLabId) ?? LABS_META[0];
-  const currentTracer =
-    CODE_TRACER_SCENES.find((t) => t.id === activeTracerId) ??
-    CODE_TRACER_SCENES[0];
-
-  const targetChapterId =
-    mode === 'labs' ? currentLab.chapterId : currentTracer.chapterId;
-  const targetChapter = getChapterById(targetChapterId);
+  const targetChapter = getChapterCatalogEntry(currentLab.chapterId);
   const firstSectionId = targetChapter?.sections[0]?.id;
 
   const selectLab = (labId: LabId) => {
-    setMode('labs');
-    setActiveLabId(labId);
     setSearchParams({ lab: labId });
   };
 
   const selectTracer = (tracerId: string) => {
-    setMode('tracers');
-    setActiveTracerId(tracerId);
     setSearchParams({ tracer: tracerId });
   };
 
@@ -93,6 +88,8 @@ export function LabsHubPage() {
             type="button"
             className={`lab-tab-btn ${mode === 'labs' ? 'is-active' : ''}`}
             aria-pressed={mode === 'labs'}
+            onMouseEnter={() => prefetchLab(currentLab.id)}
+            onFocus={() => prefetchLab(currentLab.id)}
             onClick={() => selectLab(currentLab.id)}
           >
             <FlaskConical size={14} style={{ marginRight: 6, verticalAlign: -2 }} />
@@ -102,7 +99,9 @@ export function LabsHubPage() {
             type="button"
             className={`lab-tab-btn ${mode === 'tracers' ? 'is-active' : ''}`}
             aria-pressed={mode === 'tracers'}
-            onClick={() => selectTracer(currentTracer.id)}
+            onMouseEnter={prefetchTracers}
+            onFocus={prefetchTracers}
+            onClick={() => selectTracer(currentTracerId)}
           >
             <PlayCircle size={14} style={{ marginRight: 6, verticalAlign: -2 }} />
             8 个逐行代码追踪器
@@ -122,6 +121,8 @@ export function LabsHubPage() {
                   className={`hub-selector-chip ${isSelected ? 'is-active' : ''}`}
                   aria-pressed={isSelected}
                   title={lab.title}
+                  onMouseEnter={() => prefetchLab(lab.id)}
+                  onFocus={() => prefetchLab(lab.id)}
                   onClick={() => selectLab(lab.id)}
                 >
                   {labIndexLabels[lab.id]}
@@ -134,53 +135,26 @@ export function LabsHubPage() {
             <LabStage labId={currentLab.id} />
             <div className="chapter-submeta" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
               <span>操作建议：{currentLab.guideLine}</span>
-              {firstSectionId && (
+              {targetChapter && firstSectionId && (
                 <Link
-                  to={`/study/${targetChapterId}/${firstSectionId}`}
+                  to={`/study/${targetChapter.id}/${firstSectionId}`}
                   className="btn-secondary"
                   style={{ minHeight: 34, padding: '6px 14px', fontSize: 13 }}
                 >
-                  前往第 {targetChapter?.order} 章精读 <ArrowRight size={14} />
+                  前往第 {targetChapter.order} 章精读 <ArrowRight size={14} />
                 </Link>
               )}
             </div>
           </section>
         </>
       ) : (
-        <>
-          <SegmentedTabs className="hub-selector-rail" role="group" aria-label="实验索引">
-            {CODE_TRACER_SCENES.map((scene) => {
-              const isSelected = scene.id === currentTracer.id;
-              return (
-                <button
-                  key={scene.id}
-                  type="button"
-                  className={`hub-selector-chip ${isSelected ? 'is-active' : ''}`}
-                  aria-pressed={isSelected}
-                  onClick={() => selectTracer(scene.id)}
-                >
-                  {scene.title}
-                </button>
-              );
-            })}
-          </SegmentedTabs>
-
-          <section aria-label={currentTracer.title}>
-            <CodeExecutionTracer scene={currentTracer} />
-            <div className="chapter-submeta" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>共 {currentTracer.steps.length} 步内存与控制流推演</span>
-              {firstSectionId && (
-                <Link
-                  to={`/study/${targetChapterId}/${firstSectionId}`}
-                  className="btn-secondary"
-                  style={{ minHeight: 34, padding: '6px 14px', fontSize: 13 }}
-                >
-                  前往第 {targetChapter?.order} 章精读 <ArrowRight size={14} />
-                </Link>
-              )}
-            </div>
-          </section>
-        </>
+        <ChunkErrorBoundary resetKey={currentTracerId} label="追踪器" className="lab-frame">
+          <Suspense fallback={
+            <p className="lab-frame" role="status" style={{ color: 'var(--muted)' }}>正在加载追踪器...</p>
+          }>
+            <TracerHubPanel tracerId={currentTracerId} onSelectTracer={selectTracer} />
+          </Suspense>
+        </ChunkErrorBoundary>
       )}
     </main>
   );

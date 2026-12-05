@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SegmentedTabs } from '../common/SegmentedTabs';
-import { CHAPTERS } from '../../data/chapters';
-import { ALL_QUESTIONS } from '../../data/questions';
+import { CHAPTER_CATALOG } from '../../data/chapterCatalog';
+import { QUESTION_IDS_BY_CHAPTER, TOTAL_QUESTION_COUNT } from '../../data/questionCatalog';
 import type { ChapterId, QuestionProgressRecord } from '../../types';
 
 type ChartMetricMode = 'weight' | 'mastery';
@@ -87,10 +87,10 @@ export function ChapterWeightChart({
 
   const points: ChapterPoint[] = useMemo(() => {
     const doneSet = new Set(completedSectionIds);
-    return CHAPTERS.map((ch) => {
-      const chQuestions = ALL_QUESTIONS.filter((q) => q.chapterId === ch.id);
+    return CHAPTER_CATALOG.map((ch) => {
+      const chQuestions = QUESTION_IDS_BY_CHAPTER[ch.id];
       const masteredQuestions = chQuestions.filter(
-        (q) => questionRecords[q.id]?.status === 'mastered'
+        (id) => questionRecords[id]?.status === 'mastered'
       ).length;
       const doneSections = ch.sections.filter((s) => doneSet.has(s.id)).length;
       const totalSections = ch.sections.length;
@@ -353,7 +353,7 @@ export function ChapterWeightChart({
         <div>
           <span className="editorial-stat-kicker">题库已掌握</span>
           <strong className="tabular-num">
-            {totalMastered}/{ALL_QUESTIONS.length}
+            {totalMastered}/{TOTAL_QUESTION_COUNT}
           </strong>
         </div>
       </div>

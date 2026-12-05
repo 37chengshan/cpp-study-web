@@ -1,6 +1,6 @@
 import { formatSectionHeading } from '../engine/format';
 import { useScrollProgressBar } from '../utils/motion';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -17,29 +17,38 @@ import {
   PanelLeftOpen,
   Star,
 } from 'lucide-react';
-import { CodeExecutionTracer, LabStage } from '../components/labs';
+import { ChunkErrorBoundary } from '../components/common/ChunkErrorBoundary';
+import { LabStage } from '../components/labs/LabStage';
+import { EmbeddedTracers } from '../components/labs/loadTracerPanels';
 import {
   CodeFillCard,
   ContentBlockRenderer,
   SelfChecklistCard,
 } from '../components/study';
 import {
-  CHAPTERS,
-  getAdjacentSections,
-  getChapterById,
-  getSectionById,
-} from '../data/chapters';
+  CHAPTER_CATALOG, getAdjacentCatalogSections, getCachedChapterById, getChapterCatalogEntry, loadChapterById,
+  type ChapterCatalogEntry, type SectionCatalogEntry,
+} from '../data/chapterCatalog';
 import { getLabMetaById } from '../data/labsMeta';
-import { getQuestionsByChapter } from '../data/questions';
-import { getTracerById } from '../data/tracers';
+import { QUESTION_IDS_BY_CHAPTER } from '../data/questionCatalog';
 import { useStudyStore } from '../store';
-import type { ChapterId } from '../types';
+import type { Chapter, ChapterId } from '../types';
 
 export function SectionStudyPage() {
   const { chapterId, sectionId } = useParams<{
     chapterId?: string;
     sectionId?: string;
   }>();
+
+  const resolvedChapter = getChapterCatalogEntry(chapterId ?? '');
+  const chapter = resolvedChapter ?? CHAPTER_CATALOG[0];
+  const section = chapter.sections.find((item) => item.id === sectionId) ?? chapter.sections[0];
+  if (!resolvedChapter) return <Navigate to={`/study/${chapter.id}/${section.id}`} replace />;
+
+  return <SectionStudyContent chapter={chapter} section={section} />;
+}
+
+function SectionStudyContent({ chapter, section }: { chapter: ChapterCatalogEntry; section: SectionCatalogEntry }) {
   const navigate = useNavigate();
   const {
     state,
@@ -49,21 +58,29 @@ export function SectionStudyPage() {
     markExerciseComplete,
   } = useStudyStore();
 
-  const resolvedChapter = getChapterById(chapterId ?? '');
-  const resolvedBySection = sectionId ? getSectionById(sectionId) : undefined;
+  const [loadedChapter, setLoadedChapter] = useState<Chapter>();
+  const [failedChapterId, setFailedChapterId] = useState<ChapterId>();
+  if (failedChapterId && failedChapterId !== chapter.id) {
+    setFailedChapterId(undefined);
+  }
+  const chapterContent = loadedChapter?.id === chapter.id ? loadedChapter : getCachedChapterById(chapter.id);
+  const sectionContent = chapterContent?.sections.find((item) => item.id === section.id);
 
-  const chapter = resolvedChapter ?? CHAPTERS[0];
-  const section =
-    chapter.sections.find((s) => s.id === sectionId) ??
-    (resolvedBySection && resolvedBySection.chapter.id === chapter.id
-      ? resolvedBySection.section
-      : chapter.sections[0]);
+  useEffect(() => {
+    if (chapterContent || failedChapterId) return;
+    let active = true;
+    void loadChapterById(chapter.id).then(
+      (content) => { if (active) setLoadedChapter(content); },
+      () => { if (active) setFailedChapterId(chapter.id); },
+    );
+    return () => { active = false; };
+  }, [chapter.id, chapterContent, failedChapterId]);
 
   const readingBar = useRef<HTMLSpanElement>(null);
   const articleRef = useRef<HTMLElement>(null);
   const sectionHeading = useRef<HTMLHeadingElement>(null);
   const pendingReadingFocus = useRef<string | null>(null);
-  useScrollProgressBar(readingBar, articleRef, section.id);
+  useScrollProgressBar(readingBar, articleRef, section.id, Boolean(sectionContent));
 
   const [tocCollapsed, setTocCollapsed] = useState(false);
   const [mobileTocOpen, setMobileTocOpen] = useState(false);
@@ -98,21 +115,14 @@ export function SectionStudyPage() {
   const isLastSectionOfChapter =
     chapter.sections[chapter.sections.length - 1]?.id === section.id;
 
-  const { prev, next } = getAdjacentSections(section.id);
-  const chapterQuestionCount = useMemo(
-    () => getQuestionsByChapter(chapter.id).length,
-    [chapter.id]
-  );
+  const { prev, next } = getAdjacentCatalogSections(section.id);
+  const chapterQuestionCount = QUESTION_IDS_BY_CHAPTER[chapter.id].length;
 
   const labMeta = section.labId ? getLabMetaById(section.labId) : undefined;
-  const tracers = (section.tracerIds ?? [])
-    .map((id) => getTracerById(id))
-    .filter((scene): scene is NonNullable<typeof scene> => Boolean(scene));
-
-  const hasWideVisual = Boolean(section.labId || tracers.length > 0);
-  const checklistDoneCount = chapter.checklist.filter((item) =>
+  const hasWideVisual = Boolean(section.labId || section.tracerIds?.length);
+  const checklistDoneCount = chapterContent?.checklist.filter((item) =>
     state.checklistDoneIds.includes(item.id)
-  ).length;
+  ).length ?? 0;
 
   const toggleTocChapter = (chId: ChapterId) => {
     setTocOpenChapters((prev) =>
@@ -128,8 +138,6 @@ export function SectionStudyPage() {
     pendingReadingFocus.current = nextSectionId;
     setMobileTocOpen(false);
   };
-
-  if (!resolvedChapter) return <Navigate to={`/study/${chapter.id}/${section.id}`} replace />;
 
   return (
     <div className={`study-layout ${tocCollapsed ? 'is-toc-collapsed' : ''} ${mobileTocOpen ? 'is-mobile-toc-open' : ''}`}>
@@ -162,7 +170,7 @@ export function SectionStudyPage() {
           </Link>
         </div>
 
-        {CHAPTERS.map((ch) => {
+        {CHAPTER_CATALOG.map((ch) => {
           const isExpanded = tocOpenChapters.includes(ch.id);
           const chDoneCount = ch.sections.filter((s) =>
             completedSectionSet.has(s.id)
@@ -299,127 +307,126 @@ export function SectionStudyPage() {
             {formatSectionHeading(chapter.order, section.order, section.title)}
           </h1>
 
-          <blockquote className="quote-block">{section.analogy}</blockquote>
+          {sectionContent && <blockquote className="quote-block">{sectionContent.analogy}</blockquote>}
 
-          {section.problemContext && (
+          {sectionContent?.problemContext && (
             <div className="problem-box">
               <div className="problem-box-head">
                 <Compass size={16} style={{ color: 'var(--accent)' }} />
                 <span>老师为什么要引入这一步？</span>
               </div>
               <p style={{ margin: 0, fontSize: 15, color: 'var(--ink)', lineHeight: 1.75 }}>
-                {section.problemContext}
+                {sectionContent.problemContext}
               </p>
             </div>
           )}
         </header>
 
-        {/* Pedagogical Blocks */}
-        <section aria-label="核心讲义内容">
-          <ContentBlockRenderer blocks={section.blocks} />
-        </section>
+        {chapterContent && sectionContent ? (
+          <>
+            {/* Pedagogical Blocks */}
+            <section aria-label="核心讲义内容">
+              <ContentBlockRenderer blocks={sectionContent.blocks} />
+            </section>
 
-        {/* Embedded Interactive SVG Lab */}
-        {section.labId && (
-          <section aria-label="本节交互实验室" style={{ marginTop: 32 }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                flexWrap: 'wrap',
-              }}
-            >
-              <h2 style={{ fontSize: 22, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <FlaskConical size={19} style={{ color: 'var(--accent)' }} />
-                <span>随节动态实验：{labMeta?.title ?? '交互原理演示'}</span>
-              </h2>
-              <Link
-                to={`/labs?lab=${section.labId}`}
-                className="btn-ghost"
-                style={{ minHeight: 32, padding: '4px 10px', fontSize: 13 }}
-              >
-                在实验室汇总页全屏操作 <ArrowRight size={13} />
-              </Link>
-            </div>
-            <LabStage labId={section.labId} />
-          </section>
-        )}
+            {/* Embedded Interactive SVG Lab */}
+            {section.labId && (
+              <section aria-label="本节交互实验室" style={{ marginTop: 32 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <h2 style={{ fontSize: 22, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <FlaskConical size={19} style={{ color: 'var(--accent)' }} />
+                    <span>随节动态实验：{labMeta?.title ?? '交互原理演示'}</span>
+                  </h2>
+                  <Link
+                    to={`/labs?lab=${section.labId}`}
+                    className="btn-ghost"
+                    style={{ minHeight: 32, padding: '4px 10px', fontSize: 13 }}
+                  >
+                    在实验室汇总页全屏操作 <ArrowRight size={13} />
+                  </Link>
+                </div>
+                <LabStage labId={section.labId} />
+              </section>
+            )}
 
-        {/* Embedded Step-by-Step Code Tracers */}
-        {tracers.map((scene) => (
-          <section key={scene.id} aria-label={scene.title} style={{ marginTop: 28 }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                flexWrap: 'wrap',
-              }}
-            >
-              <h2 style={{ fontSize: 20 }}>逐行执行追踪演示</h2>
-              <Link
-                to={`/labs?tracer=${scene.id}`}
-                className="btn-ghost"
-                style={{ minHeight: 32, padding: '4px 10px', fontSize: 13 }}
-              >
-                打开追踪器汇总 <ArrowRight size={13} />
-              </Link>
-            </div>
-            <CodeExecutionTracer scene={scene} />
-          </section>
-        ))}
+            {/* Embedded Step-by-Step Code Tracers */}
+            {!!section.tracerIds?.length && (
+              <ChunkErrorBoundary resetKey={section.id} label="追踪器">
+                <Suspense fallback={
+                  <p role="status" style={{ color: 'var(--muted)' }}>正在加载追踪器...</p>
+                }>
+                  <EmbeddedTracers tracerIds={section.tracerIds} />
+                </Suspense>
+              </ChunkErrorBoundary>
+            )}
 
-        {/* Progressive Micro Code-Fill Exercises */}
-        {section.microExercises.length > 0 && (
-          <section aria-label="随节代码补全小练习" style={{ marginTop: 32 }}>
-            <h2 style={{ fontSize: 22, marginBottom: 6 }}>边学边练 · 渐进代码补全</h2>
-            <p style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 14 }}>
-              先自己填出关键语法槽位；卡住时可点击“看提示”或“一键填充答案”，绝不阻塞后续阅读。
-            </p>
-            {section.microExercises.map((ex) => (
-              <CodeFillCard
-                key={ex.id}
-                exercise={ex}
-                completed={completedExerciseSet.has(ex.id)}
-                closedBookMode={state.closedBookMode}
-                onComplete={markExerciseComplete}
-              />
-            ))}
-          </section>
-        )}
+            {/* Progressive Micro Code-Fill Exercises */}
+            {sectionContent.microExercises.length > 0 && (
+              <section aria-label="随节代码补全小练习" style={{ marginTop: 32 }}>
+                <h2 style={{ fontSize: 22, marginBottom: 6 }}>边学边练 · 渐进代码补全</h2>
+                <p style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 14 }}>
+                  先自己填出关键语法槽位；卡住时可点击“看提示”或“一键填充答案”，绝不阻塞后续阅读。
+                </p>
+                {sectionContent.microExercises.map((ex) => (
+                  <CodeFillCard
+                    key={ex.id}
+                    exercise={ex}
+                    completed={completedExerciseSet.has(ex.id)}
+                    closedBookMode={state.closedBookMode}
+                    onComplete={markExerciseComplete}
+                  />
+                ))}
+              </section>
+            )}
 
-        {/* Chapter 1-Minute Closed-Book Self Checklist */}
-        {isLastSectionOfChapter ? (
-          <SelfChecklistCard
-            chapterTitle={chapter.title}
-            items={chapter.checklist}
-            doneIds={state.checklistDoneIds}
-            onToggleItem={toggleChecklistItem}
-          />
-        ) : (
-          <div style={{ marginTop: 30 }}>
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() => setShowMidChecklist((v) => !v)}
-            >
-              <ClipboardCheck size={15} />
-              {showMidChecklist
-                ? '收起本章 1 分钟自检清单'
-                : `展开本章 1 分钟自检清单 (${checklistDoneCount}/${chapter.checklist.length})`}
-            </button>
-            {showMidChecklist && (
+            {/* Chapter 1-Minute Closed-Book Self Checklist */}
+            {isLastSectionOfChapter ? (
               <SelfChecklistCard
                 chapterTitle={chapter.title}
-                items={chapter.checklist}
+                items={chapterContent.checklist}
                 doneIds={state.checklistDoneIds}
                 onToggleItem={toggleChecklistItem}
               />
+            ) : (
+              <div style={{ marginTop: 30 }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setShowMidChecklist((v) => !v)}
+                >
+                  <ClipboardCheck size={15} />
+                  {showMidChecklist
+                    ? '收起本章 1 分钟自检清单'
+                    : `展开本章 1 分钟自检清单 (${checklistDoneCount}/${chapterContent.checklist.length})`}
+                </button>
+                {showMidChecklist && (
+                  <SelfChecklistCard
+                    chapterTitle={chapter.title}
+                    items={chapterContent.checklist}
+                    doneIds={state.checklistDoneIds}
+                    onToggleItem={toggleChecklistItem}
+                  />
+                )}
+              </div>
             )}
+          </>
+        ) : failedChapterId ? (
+          <div role="status">
+            <p>本章精讲暂时加载失败。</p>
+            <button type="button" className="btn-secondary" onClick={() => setFailedChapterId(undefined)}>
+              重新加载
+            </button>
           </div>
+        ) : (
+          <p role="status" style={{ color: 'var(--muted)' }}>正在加载本章精讲...</p>
         )}
 
         {/* Chapter Quiz Entry + Adjacent Section Navigation */}

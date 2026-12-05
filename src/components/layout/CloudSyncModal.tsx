@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent, type MutableRefObject } from 'react';
 import {
   Cloud,
   CloudOff,
@@ -13,11 +13,20 @@ import {
 import type { CloudSyncStatus } from '../../types';
 import { useAnimatedModal } from './useAnimatedModal';
 
+export interface CloudSyncDraft {
+  importText: string;
+  showPasteBox: boolean;
+}
+
 interface CloudSyncModalProps {
   open: boolean;
   onClose: () => void;
+  onExited: () => void;
+  draft: MutableRefObject<CloudSyncDraft>;
   syncStatus: CloudSyncStatus;
   passphraseSet: boolean;
+  passphrase: string;
+  onPassphraseChange: (value: string) => void;
   onConnect: (passphrase: string) => Promise<{ ok: boolean; message: string }>;
   onDisconnect: () => void;
   onSyncNow: () => Promise<{ ok: boolean; message: string }>;
@@ -29,8 +38,12 @@ interface CloudSyncModalProps {
 export function CloudSyncModal({
   open,
   onClose,
+  onExited,
+  draft,
   syncStatus,
   passphraseSet,
+  passphrase,
+  onPassphraseChange,
   onConnect,
   onDisconnect,
   onSyncNow,
@@ -38,18 +51,31 @@ export function CloudSyncModal({
   onImportJson,
   onResetProgress,
 }: CloudSyncModalProps) {
-  const [passphrase, setPassphrase] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [syncMsg, setSyncMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const [importText, setImportText] = useState('');
-  const [showPasteBox, setShowPasteBox] = useState(false);
+  const [importText, setImportText] = useState(draft.current.importText);
+  const [showPasteBox, setShowPasteBox] = useState(draft.current.showPasteBox);
   const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const [confirmReset, setConfirmReset] = useState(false);
+  const mounted = useRef(false);
   const backupFileRef = useRef<HTMLInputElement>(null);
   const { rendered, dialogProps, panelRef } = useAnimatedModal(open, onClose);
+
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
+    draft.current = { importText, showPasteBox };
+  }, [draft, importText, showPasteBox]);
+
+  useEffect(() => {
+    if (!rendered && !busy) onExited();
+  }, [rendered, busy, onExited]);
 
   useEffect(() => {
     if (!open) return;
@@ -63,22 +89,22 @@ export function CloudSyncModal({
 
   const handleConnect = async (e: FormEvent) => {
     e.preventDefault();
-    if (passphrase.trim().length < 6) {
+    const submitted = passphrase.trim();
+    if (submitted.length < 6) {
       setSyncMsg({ ok: false, text: '同步口令建议至少 6 个字符，便于安全区分。' });
       return;
     }
-    setBusy(true);
-    const res = await onConnect(passphrase.trim());
-    setBusy(false);
-    setSyncMsg({ ok: res.ok, text: res.message });
-    if (res.ok) setPassphrase('');
+    await runSync(() => onConnect(submitted));
   };
 
-  const handleSyncNow = async () => {
+  const runSync = async (operation: CloudSyncModalProps['onSyncNow']) => {
     setBusy(true);
-    const res = await onSyncNow();
-    setBusy(false);
-    setSyncMsg({ ok: res.ok, text: res.message });
+    try {
+      const result = await operation();
+      if (mounted.current) setSyncMsg({ ok: result.ok, text: result.message });
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
   };
 
   const handleExportDownload = () => {
@@ -205,7 +231,7 @@ export function CloudSyncModal({
                   className="btn-primary"
                   style={{ minHeight: 36, padding: '7px 14px', fontSize: 13.5 }}
                   disabled={busy}
-                  onClick={handleSyncNow}
+                  onClick={() => runSync(onSyncNow)}
                 >
                   <RefreshCw size={14} /> {busy ? '同步中...' : '立即双向同步'}
                 </button>
@@ -236,7 +262,7 @@ export function CloudSyncModal({
                     style={{ width: '100%', paddingRight: 36 }}
                     value={passphrase}
                     placeholder="输入 6 位以上同步口令"
-                    onChange={(e) => setPassphrase(e.target.value)}
+                    onChange={(e) => onPassphraseChange(e.target.value)}
                   />
                   <button
                     type="button"

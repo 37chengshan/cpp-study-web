@@ -23,6 +23,8 @@ interface TopNavProps {
   onToggleClosedBook: () => void;
   onOpenSearch: () => void;
   onOpenSync: () => void;
+  onPrefetchSearch?: () => void;
+  onPrefetchSync?: () => void;
   onNavigateTab?: (to: TopNavPath, e: MouseEvent<HTMLAnchorElement>) => void;
   onPrefetchTab?: (to: TopNavPath) => void;
 }
@@ -36,6 +38,8 @@ export function TopNav({
   onToggleClosedBook,
   onOpenSearch,
   onOpenSync,
+  onPrefetchSearch,
+  onPrefetchSync,
   onNavigateTab,
   onPrefetchTab,
 }: TopNavProps) {
@@ -80,6 +84,7 @@ export function TopNav({
     onClick: (e: MouseEvent<HTMLAnchorElement>) => onNavigateTab?.(to, e),
     onMouseEnter: () => onPrefetchTab?.(to),
     onFocus: () => onPrefetchTab?.(to),
+    onPointerDown: () => onPrefetchTab?.(to),
   });
 
   return (
@@ -122,6 +127,9 @@ export function TopNav({
             type="button"
             className="icon-pill-btn"
             onClick={onOpenSearch}
+            onMouseEnter={onPrefetchSearch}
+            onFocus={onPrefetchSearch}
+            onPointerDown={onPrefetchSearch}
             aria-label="全局搜索"
             title="全局搜索（Ctrl + K）"
           >
@@ -146,6 +154,9 @@ export function TopNav({
             type="button"
             className={`icon-pill-btn ${syncStatus.connected ? 'is-active' : ''}`}
             onClick={onOpenSync}
+            onMouseEnter={onPrefetchSync}
+            onFocus={onPrefetchSync}
+            onPointerDown={onPrefetchSync}
             aria-label={syncLabel}
             title="云同步口令与本地 JSON 备份"
           >

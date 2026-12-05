@@ -3,8 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, BookOpen, CheckCircle2 } from 'lucide-react';
 import { ModuleTitle, type TitleSegment } from '../components/common/ModuleTitle';
 import { ChoiceQuestionCard, CodingQuestionCard } from '../components/quiz';
-import { CHAPTERS, getChapterById } from '../data/chapters';
-import { ALL_QUESTIONS, getMockPaperById } from '../data/questions';
+import { CHAPTER_CATALOG, getChapterCatalogEntry } from '../data/chapterCatalog';
 import { getMistakeBookStatus, getMistakeQueue } from '../engine';
 import { useStudyStore } from '../store';
 import type { ChapterId } from '../types';
@@ -16,7 +15,8 @@ const MISTAKES_TITLE_SEGMENTS: TitleSegment[] = [
   { text: '二刷队列', em: true },
 ];
 
-export function MistakeBookPage() {
+export function MistakeBookPage({ bank }: { bank: typeof import('../data/questions') }) {
+  const { ALL_QUESTIONS, getMockPaperById } = bank;
   const [searchParams, setSearchParams] = useSearchParams();
   const {
     state,
@@ -42,7 +42,7 @@ export function MistakeBookPage() {
 
   const fullQueue = useMemo(
     () => getMistakeQueue(ALL_QUESTIONS, state.questionRecords),
-    [state.questionRecords]
+    [ALL_QUESTIONS, state.questionRecords]
   );
 
   const baseQueue = useMemo(() => {
@@ -175,7 +175,7 @@ export function MistakeBookPage() {
               onChange={(e) => setChapterFilter(e.target.value as ChapterId | 'all')}
             >
               <option value="all">全部章节</option>
-              {CHAPTERS.map((ch) => (
+              {CHAPTER_CATALOG.map((ch) => (
                 <option key={ch.id} value={ch.id}>
                   第 {String(ch.order).padStart(2, '0')} 章 · {ch.title}
                 </option>
@@ -201,7 +201,7 @@ export function MistakeBookPage() {
             </div>
           ) : (
             visibleQueue.map((question) => {
-              const ch = getChapterById(question.chapterId);
+              const ch = getChapterCatalogEntry(question.chapterId);
               const firstSecId = ch?.sections[0]?.id;
               return (
                 <div key={question.id} style={{ marginBottom: 22 }}>

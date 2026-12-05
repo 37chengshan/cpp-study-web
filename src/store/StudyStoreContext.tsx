@@ -1,5 +1,5 @@
 import {
-  createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode,
+  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react';
 import {
   getMistakeBookStatus, gradeChoiceQuestion, mergeProgressStates, parseProgressBackup, scoreCodingRubric,
@@ -75,6 +75,12 @@ function nextTimestamp(previous: string): string {
 
 const SYNC_UNAVAILABLE = { ok: false, message: '尚未配置云同步' };
 const SYNC_DISCONNECTED = { ok: false, message: '尚未连接云同步' };
+
+function retainedMistakeBook(record: QuestionProgressRecord) {
+  if (record.mistakeBook) return record.mistakeBook;
+  const checked = getMistakeBookStatus(record) !== undefined;
+  return { checked, updatedAt: checked ? LEGACY_BOOK_TIMESTAMP : NO_ANSWER_TIMESTAMP };
+}
 
 export function StudyStoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState(loadProgress);
@@ -217,7 +223,7 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
     };
   }, [connectCloudSync, connectWithKey]);
 
-  function updateProgress(update: (previous: StudyProgressState, now: string) => StudyProgressState) {
+  const updateProgress = useCallback((update: (previous: StudyProgressState, now: string) => StudyProgressState) => {
     const previous = current.current;
     const updatedAt = nextTimestamp(previous.updatedAt);
     replaceProgress({ ...update(previous, updatedAt), updatedAt });
@@ -225,11 +231,11 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
       clearTimeout(timer.current);
       timer.current = setTimeout(() => { void syncNow(); }, SYNC_DELAY_MS);
     }
-  }
+  }, [replaceProgress, syncNow]);
 
-  function updateQuestion(
+  const updateQuestion = useCallback((
     id: string, update: (record: QuestionProgressRecord, now: string) => Omit<QuestionProgressRecord, 'lastAnsweredAt'>,
-  ) {
+  ) => {
     updateProgress((previous, now) => {
       const records = previous.questionRecords;
       const record = Object.hasOwn(records, id)
@@ -240,16 +246,9 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
         questionRecords: { ...records, [id]: { ...update(record, now), lastAnsweredAt: now } },
       };
     });
-  }
+  }, [updateProgress]);
 
-  function retainedMistakeBook(record: QuestionProgressRecord) {
-    if (record.mistakeBook) return record.mistakeBook;
-    const checked = getMistakeBookStatus(record) !== undefined;
-    return { checked, updatedAt: checked ? LEGACY_BOOK_TIMESTAMP : NO_ANSWER_TIMESTAMP };
-  }
-
-  const value: StudyStoreContextValue = {
-    state, syncStatus, passphraseSet,
+  const actions = useMemo<Omit<StudyStoreContextValue, 'state' | 'syncStatus' | 'passphraseSet'>>(() => ({
     setTheme: (theme) => updateProgress((previous) => ({ ...previous, theme })),
     toggleTheme: () => updateProgress((previous) => ({
       ...previous, theme: previous.theme === 'light' ? 'dark' : 'light',
@@ -377,7 +376,11 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
     },
     resetProgress: () => updateProgress(() => createDefaultProgressState()),
     connectCloudSync, disconnectCloudSync, syncNow,
-  };
+  }), [updateProgress, updateQuestion, connectCloudSync, disconnectCloudSync, syncNow]);
+
+  const value = useMemo<StudyStoreContextValue>(() => ({
+    state, syncStatus, passphraseSet, ...actions,
+  }), [state, syncStatus, passphraseSet, actions]);
 
   return <StudyStoreContext.Provider value={value}>{children}</StudyStoreContext.Provider>;
 }

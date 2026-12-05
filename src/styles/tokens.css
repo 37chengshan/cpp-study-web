@@ -89,6 +89,7 @@
   --measure: 760px;
   --measure-wide: 1080px;
   --nav-height: 60px;
+  --control-gap: 8px;
 
   /* Radii & Shadows */
   --radius-sm: 6px;

@@ -13,11 +13,6 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { ChoiceQuestionCard, CodingQuestionCard } from '../components/quiz';
-import {
-  getMockPaperById,
-  getQuestionById,
-  MOCK_PAPERS,
-} from '../data/questions';
 import { gradeChoiceQuestion, scoreCodingRubric } from '../engine';
 import { useStudyStore } from '../store';
 import type {
@@ -50,7 +45,8 @@ function scrollPageTop(): void {
   window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
 }
 
-export function MockExamPage() {
+export function MockExamPage({ bank }: { bank: typeof import('../data/questions') }) {
+  const { getMockPaperById, getQuestionById, MOCK_PAPERS } = bank;
   const [searchParams, setSearchParams] = useSearchParams();
   const {
     state,
@@ -89,14 +85,14 @@ export function MockExamPage() {
     return activePaper.choiceIds
       .map((id) => getQuestionById(id))
       .filter((q): q is ChoiceQuestion => q?.type === 'choice');
-  }, [activePaper]);
+  }, [activePaper, getQuestionById]);
 
   const activeCodings = useMemo(() => {
     if (!activePaper) return [];
     return activePaper.codingIds
       .map((id) => getQuestionById(id))
       .filter((q): q is CodingQuestion => q?.type === 'coding');
-  }, [activePaper]);
+  }, [activePaper, getQuestionById]);
 
   useEffect(() => {
     if (phase !== 'taking' || paused) return;

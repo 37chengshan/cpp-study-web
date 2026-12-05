@@ -19,11 +19,12 @@ import {
   type ScrambleSegment,
 } from '../components/home';
 import { ChapterAccordionCard } from '../components/study';
-import { CHAPTERS } from '../data/chapters';
+import { CHAPTER_CATALOG } from '../data/chapterCatalog';
 import { LABS_META } from '../data/labsMeta';
-import { ALL_QUESTIONS } from '../data/questions';
+import {
+  countCurrentMistakes, PPT_ORIGINAL_QUESTION_COUNT, TOTAL_QUESTION_COUNT, VALID_QUESTION_ID_SET,
+} from '../data/questionCatalog';
 import { ROADMAP_DAYS } from '../data/roadmap';
-import { getMistakeQueue } from '../engine';
 import { useStudyStore } from '../store';
 import type { ChapterId } from '../types';
 import { prefersReducedMotion, useRevealBatch } from '../utils/motion';
@@ -34,7 +35,7 @@ type ChapterSortMode = 'order' | 'weight';
 type GridColumns = 1 | 2;
 
 const RESUMABLE_PREFIXES = ['/study', '/labs', '/quiz', '/mistakes', '/mock', '/roadmap'];
-const FIRST_STUDY_PATH = `/study/${CHAPTERS[0].id}/${CHAPTERS[0].sections[0].id}`;
+const FIRST_STUDY_PATH = `/study/${CHAPTER_CATALOG[0].id}/${CHAPTER_CATALOG[0].sections[0].id}`;
 const CHART_SCRAMBLE_SEGMENTS: ScrambleSegment[] = [
   { text: '十二章里，考频的' },
   { text: '起伏', em: true },
@@ -94,12 +95,12 @@ export function HomePage() {
   }, []);
 
   const totalSections = useMemo(
-    () => CHAPTERS.reduce((sum, ch) => sum + ch.sections.length, 0),
+    () => CHAPTER_CATALOG.reduce((sum, ch) => sum + ch.sections.length, 0),
     []
   );
 
   const validSectionIds = useMemo(
-    () => new Set(CHAPTERS.flatMap((ch) => ch.sections.map((s) => s.id))),
+    () => new Set(CHAPTER_CATALOG.flatMap((ch) => ch.sections.map((s) => s.id))),
     []
   );
 
@@ -109,14 +110,14 @@ export function HomePage() {
 
   const masteredCount = useMemo(
     () =>
-      ALL_QUESTIONS.filter(
-        (q) => state.questionRecords[q.id]?.status === 'mastered'
+      Object.entries(state.questionRecords).filter(
+        ([id, record]) => VALID_QUESTION_ID_SET.has(id) && record.status === 'mastered'
       ).length,
     [state.questionRecords]
   );
 
   const mistakeCount = useMemo(
-    () => getMistakeQueue(ALL_QUESTIONS, state.questionRecords).length,
+    () => countCurrentMistakes(state.questionRecords),
     [state.questionRecords]
   );
 
@@ -131,10 +132,10 @@ export function HomePage() {
   const filteredChapters = useMemo(() => {
     const base =
       filterMode === 'core'
-        ? CHAPTERS.filter((ch) => ch.mode === 'core' || ch.mode === 'mixed')
+        ? CHAPTER_CATALOG.filter((ch) => ch.mode === 'core' || ch.mode === 'mixed')
         : filterMode === 'compact'
-          ? CHAPTERS.filter((ch) => ch.mode === 'compact' || ch.mode === 'mixed')
-          : [...CHAPTERS];
+          ? CHAPTER_CATALOG.filter((ch) => ch.mode === 'compact' || ch.mode === 'mixed')
+          : [...CHAPTER_CATALOG];
     if (sortMode === 'weight') {
       return [...base].sort((a, b) => b.examWeight - a.examWeight || a.order - b.order);
     }
@@ -256,7 +257,7 @@ export function HomePage() {
             <span className="editorial-dot" aria-hidden="true" />
             <span>《测控软件设计基础（C++）》闭卷备考</span>
           </span>
-          <span className="editorial-masthead-mid">12 章精读 · 7 实验台 · 89 道题（62 课件原题）</span>
+          <span className="editorial-masthead-mid">12 章精读 · 7 实验台 · {TOTAL_QUESTION_COUNT} 道题（{PPT_ORIGINAL_QUESTION_COUNT} 课件原题）</span>
         </div>
 
         <HeroParticleCanvas />
@@ -276,7 +277,7 @@ export function HomePage() {
             />
 
             <p className="hero-desc editorial-hero-desc">
-              按闭卷权重重组 12 章讲义，把微填空、7 个动态工程实验与 89 道题（含 62 道课件原题）拉到台前练习。
+              按闭卷权重重组 12 章讲义，把微填空、7 个动态工程实验与 {TOTAL_QUESTION_COUNT} 道题（含 {PPT_ORIGINAL_QUESTION_COUNT} 道课件原题）拉到台前练习。
             </p>
 
             <div className="hero-actions">
@@ -310,9 +311,9 @@ export function HomePage() {
             <div className="metric-item">
               <div className="metric-num tabular-num">
                 {masteredCount}
-                <span className="metric-unit">/ {ALL_QUESTIONS.length}</span>
+                <span className="metric-unit">/ {TOTAL_QUESTION_COUNT}</span>
               </div>
-              <div className="metric-label">题库掌握·62原题</div>
+              <div className="metric-label">题库掌握·{PPT_ORIGINAL_QUESTION_COUNT}原题</div>
             </div>
 
             <div className="metric-item">

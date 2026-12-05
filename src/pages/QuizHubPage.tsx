@@ -5,13 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, BookOpen, Filter, RotateCcw } from 'lucide-react';
 import { ChoiceQuestionCard, CodingQuestionCard } from '../components/quiz';
-import { CHAPTERS, getChapterById } from '../data/chapters';
-import {
-  ALL_QUESTIONS,
-  CHOICE_QUESTIONS,
-  CODING_QUESTIONS,
-  getQuestionById,
-} from '../data/questions';
+import { CHAPTER_CATALOG, getChapterCatalogEntry } from '../data/chapterCatalog';
 import { filterQuestions, getMistakeBookStatus } from '../engine';
 import { useStudyStore } from '../store';
 import type {
@@ -29,7 +23,8 @@ const QUIZ_TITLE_SEGMENTS: TitleSegment[] = [
   { text: '自测中心', em: true },
 ];
 
-export function QuizHubPage() {
+export function QuizHubPage({ bank }: { bank: typeof import('../data/questions') }) {
+  const { ALL_QUESTIONS, CHOICE_QUESTIONS, CODING_QUESTIONS, getQuestionById } = bank;
   const [searchParams, setSearchParams] = useSearchParams();
   const {
     state,
@@ -69,7 +64,7 @@ export function QuizHubPage() {
 
   const filteredQuestions = useMemo(
     () => filterQuestions(ALL_QUESTIONS, filter, state.questionRecords),
-    [filter, state.questionRecords]
+    [ALL_QUESTIONS, filter, state.questionRecords]
   );
 
   useEffect(() => {
@@ -94,7 +89,7 @@ export function QuizHubPage() {
       if (getMistakeBookStatus(state.questionRecords[q.id])) mistake++;
     }
     return { mastered, mistake, review };
-  }, [state.questionRecords]);
+  }, [ALL_QUESTIONS, state.questionRecords]);
 
   const updateParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -115,7 +110,7 @@ export function QuizHubPage() {
   useRevealBatch(pageRef, ".quiz-card", [safePage, filter, focusedQuestion]);
 
   if (focusedQuestion) {
-    const ch = getChapterById(focusedQuestion.chapterId);
+    const ch = getChapterCatalogEntry(focusedQuestion.chapterId);
     const firstSectionId = ch?.sections[0]?.id;
     return (
       <main className="page-measure">
@@ -223,7 +218,7 @@ export function QuizHubPage() {
           onChange={(e) => updateParam('chapter', e.target.value)}
         >
           <option value="all">全部 12 章</option>
-          {CHAPTERS.map((ch) => (
+          {CHAPTER_CATALOG.map((ch) => (
             <option key={ch.id} value={ch.id}>
               第 {String(ch.order).padStart(2, '0')} 章 · {ch.title}
             </option>

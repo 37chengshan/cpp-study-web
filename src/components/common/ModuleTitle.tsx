@@ -43,7 +43,7 @@ export function ModuleTitle({
 }: ModuleTitleProps) {
   const { direction, transitionId, isViewTransition } = useNavDirection();
   const isForward = direction !== 'backward';
-  const baseDelay = isViewTransition ? 180 : 30;
+  const baseDelay = isViewTransition ? 35 : 0;
 
   const fullText = segments.map((seg) => seg.text).join('');
 
@@ -206,7 +206,7 @@ export function ModuleTitle({
           { opacity: 1, transform: `translateX(${isForward ? w * 0.38 : w * 0.44}px)`, offset: 0.4 },
           { opacity: 0, transform: `translateX(${isForward ? w + 10 : -42}px)` },
         ],
-        { duration: 460, delay: baseDelay + 150, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+        { duration: 460, delay: baseDelay + 75, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
       );
       ordered.forEach((ch, i) => {
         safeAnim(
@@ -218,7 +218,7 @@ export function ModuleTitle({
           ],
           {
             duration: 420,
-            delay: baseDelay + 90 + i * perDelay,
+            delay: baseDelay + 45 + i * perDelay,
             easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
             fill: 'both',
           }

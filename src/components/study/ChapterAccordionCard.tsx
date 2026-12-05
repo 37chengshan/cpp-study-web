@@ -7,10 +7,11 @@ import {
   FlaskConical,
   Star,
 } from 'lucide-react';
-import type { Chapter, ChapterId, ChapterMode } from '../../types';
+import type { ChapterCatalogEntry } from '../../data/chapterCatalog';
+import type { ChapterId, ChapterMode } from '../../types';
 
 interface ChapterAccordionCardProps {
-  chapter: Chapter;
+  chapter: ChapterCatalogEntry;
   expanded: boolean;
   onToggle: () => void;
   completedSectionIds: string[];
@@ -91,7 +92,7 @@ export function ChapterAccordionCard({
 
             {chapter.sections.map((section) => {
               const isDone = completedSet.has(section.id);
-              const exerciseCount = section.microExercises.length;
+              const exerciseCount = section.microExerciseCount;
 
               return (
                 <button

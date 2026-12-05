@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import type { ComponentPropsWithoutRef, ReactNode } from 'react';
-import { gsap, useGsapContext } from '../../utils/motion';
+import { gsap, useGsapContext } from '../../utils/gsapMotion';
 
 type ObjectPose = { x: number; y: number; text: string; opacity: string | null; rotation: number | null };
 
