@@ -55,7 +55,7 @@ export function HomePage() {
   const { state } = useStudyStore();
   const navigate = useNavigate();
 
-  const [expandedIds, setExpandedIds] = useState<ChapterId[]>(['ch01']);
+  const [expandedIds, setExpandedIds] = useState<ChapterId[]>([]);
   const [filterMode, setFilterMode] = useState<ChapterFilterMode>('all');
   const [sortMode, setSortMode] = useState<ChapterSortMode>('order');
   const [columns, setColumns] = useState<GridColumns>(1);
