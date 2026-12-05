@@ -1040,6 +1040,8 @@
 .filter-select,
 .text-input,
 .code-draft-area {
+  max-width: 100%;
+  min-width: 0;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   background-color: var(--bg);
@@ -1211,6 +1213,15 @@
   .page-measure,
   .page-wide {
     padding: 24px 16px 64px;
+  }
+
+  .filter-bar {
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .filter-select {
+    width: 100%;
   }
 
   .trap-compare-grid {
@@ -1646,7 +1657,7 @@
   .topbar-actions { gap: 6px; }
   .topbar-actions .icon-pill-btn { padding-inline: 9px; }
 }
-@media (min-width: 901px) and (max-width: 1079px) {
+@media (min-width: 901px) and (max-width: 1180px) {
   .topbar-nav-hide-md { display: none; }
 }
 

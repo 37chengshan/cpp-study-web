@@ -5,6 +5,7 @@ import type {
 const SCHEMA = 'cpp-study-web-backup';
 const VERSION = 1;
 const EPOCH = '1970-01-01T00:00:00.000Z';
+const LEGACY_BOOK_TIMESTAMP = new Date(1).toISOString();
 
 export const FIXED_EXAM_DATE = '2026-12-22';
 export const FIXED_EXAM_TARGET_ISO = '2026-12-22T19:00:00+08:00';
@@ -119,6 +120,8 @@ function readRecord(value: unknown): QuestionProgressRecord {
     status: read(record, 'status', isStatus),
     wrongCount: read(record, 'wrongCount', isCount),
     lastAnsweredAt: read(record, 'lastAnsweredAt', isTimestamp),
+    ...(Object.hasOwn(record, 'wrongEventIds')
+      ? { wrongEventIds: read(record, 'wrongEventIds', isStringList) } : {}),
     ...(Object.hasOwn(record, 'lastSelectedOption')
       ? { lastSelectedOption: read(record, 'lastSelectedOption', isOption) } : {}),
     ...(Object.hasOwn(record, 'lastDraft')
@@ -207,6 +210,21 @@ function compareTimes(a: string, b: string): number {
   return Date.parse(a) - Date.parse(b);
 }
 
+function pickLaterToggle(a: ToggleTombstoneEntry, b: ToggleTombstoneEntry): ToggleTombstoneEntry {
+  const diff = compareTimes(b.updatedAt, a.updatedAt);
+  if (diff > 0) return b;
+  if (diff < 0) return a;
+  return a.checked ? a : b;
+}
+
+function effectiveMistakeBook(record: QuestionProgressRecord): ToggleTombstoneEntry | undefined {
+  if (record.mistakeBook) return record.mistakeBook;
+  if (record.status === 'mistake' || record.status === 'review') {
+    return { checked: true, updatedAt: LEGACY_BOOK_TIMESTAMP };
+  }
+  return undefined;
+}
+
 export function mergeProgressStates(local: StudyProgressState, remote: StudyProgressState): StudyProgressState {
   // 同一毫秒内保留正在使用的设备上的内容。
   const latest = compareTimes(remote.updatedAt, local.updatedAt) > 0 ? remote : local;
@@ -218,13 +236,23 @@ export function mergeProgressStates(local: StudyProgressState, remote: StudyProg
       continue;
     }
     const newer = compareTimes(incoming.lastAnsweredAt, previous.lastAnsweredAt) > 0 ? incoming : previous;
-    const localBook = previous.mistakeBook;
-    const remoteBook = incoming.mistakeBook;
-    const mistakeBook = remoteBook && (!localBook || compareTimes(remoteBook.updatedAt, localBook.updatedAt) > 0)
-      ? remoteBook : localBook;
+    const prevBook = effectiveMistakeBook(previous);
+    const incBook = effectiveMistakeBook(incoming);
+    const hasExplicitBook = Boolean(previous.mistakeBook || incoming.mistakeBook);
+    const mistakeBook = hasExplicitBook
+      ? (prevBook && incBook ? pickLaterToggle(prevBook, incBook) : (prevBook ?? incBook))
+      : undefined;
+    const prevEvents = previous.wrongEventIds ?? [];
+    const incEvents = incoming.wrongEventIds ?? [];
+    const hasEvents = prevEvents.length > 0 || incEvents.length > 0;
+    const wrongEventIds = hasEvents ? [...new Set([...prevEvents, ...incEvents])].sort() : undefined;
+    const legacyPrev = Math.max(0, previous.wrongCount - prevEvents.length);
+    const legacyInc = Math.max(0, incoming.wrongCount - incEvents.length);
+    const wrongCount = Math.max(legacyPrev, legacyInc) + (wrongEventIds?.length ?? 0);
     records.set(id, {
       ...newer,
-      wrongCount: Math.max(previous.wrongCount, incoming.wrongCount),
+      wrongCount,
+      ...(wrongEventIds ? { wrongEventIds } : {}),
       ...(mistakeBook ? { mistakeBook } : {}),
     });
   }
@@ -246,9 +274,7 @@ export function mergeProgressStates(local: StudyProgressState, remote: StudyProg
   if (remote.toggleLog) {
     for (const [key, entry] of Object.entries(remote.toggleLog)) {
       const prev = mergedLog.get(key);
-      if (!prev || compareTimes(entry.updatedAt, prev.updatedAt) > 0) {
-        mergedLog.set(key, entry);
-      }
+      mergedLog.set(key, prev ? pickLaterToggle(prev, entry) : entry);
     }
   }
 

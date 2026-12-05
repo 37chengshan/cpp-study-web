@@ -34,7 +34,8 @@ export interface StudyStoreContextValue {
   recordCodingEvaluation(
     question: CodingQuestion,
     checkedRubricIds: string[],
-    overrideStatus?: Exclude<QuestionMasteryStatus, 'unseen'>
+    overrideStatus?: Exclude<QuestionMasteryStatus, 'unseen'>,
+    options?: { countAttempt?: boolean }
   ): RubricScoreResult;
   setQuestionStatus(questionId: string, status: QuestionMasteryStatus): void;
   resetQuestionAttempt(questionId: string): void;

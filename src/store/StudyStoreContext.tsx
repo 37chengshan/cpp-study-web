@@ -19,6 +19,11 @@ const SYNC_DELAY_MS = 1_200;
 const SYNC_TIMEOUT_MS = 15_000;
 const NO_ANSWER_TIMESTAMP = new Date(0).toISOString();
 const LEGACY_BOOK_TIMESTAMP = new Date(1).toISOString();
+
+function nextWrongEventId(now: string): string {
+  const suffix = globalThis.crypto?.randomUUID?.().slice(0, 8) ?? Math.random().toString(36).slice(2, 10);
+  return `${now}:${suffix}`;
+}
 const StudyStoreContext = createContext<StudyStoreContextValue | null>(null);
 
 function readStorage(key: string): string | null {
@@ -296,31 +301,39 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
     recordChoiceAnswer: (question, selectedIndex) => {
       const { correct, recommendedStatus: status } = gradeChoiceQuestion(question, selectedIndex);
       if (!Number.isInteger(selectedIndex) || selectedIndex < 0 || selectedIndex > 3) return { correct, status };
-      updateQuestion(question.id, (record) => ({
+      updateQuestion(question.id, (record, now) => ({
         ...record, mistakeBook: retainedMistakeBook(record),
         status, wrongCount: record.wrongCount + Number(!correct),
+        ...(!correct ? { wrongEventIds: [...(record.wrongEventIds ?? []), nextWrongEventId(now)] } : {}),
         lastSelectedOption: selectedIndex,
       }));
       return { correct, status };
     },
     saveCodingDraft: (id, lastDraft) => updateQuestion(id, (record) => ({ ...record, lastDraft })),
-    recordCodingEvaluation: (question, checkedRubricIds, overrideStatus) => {
+    recordCodingEvaluation: (question, checkedRubricIds, overrideStatus, options) => {
       const checked = new Set(checkedRubricIds);
       const scoredIds = question.rubric.filter(({ id }) => checked.has(id)).map(({ id }) => id);
       const result = scoreCodingRubric(question, scoredIds);
       const status = overrideStatus ?? result.recommendedStatus;
-      updateQuestion(question.id, (record) => ({
-        ...record, mistakeBook: retainedMistakeBook(record),
-        status, checkedRubricIds: scoredIds,
-        wrongCount: record.wrongCount + Number(status === 'mistake' && record.checkedRubricIds === undefined),
-      }));
+      updateQuestion(question.id, (record, now) => {
+        const shouldIncrement = status === 'mistake' && (options?.countAttempt ? true : record.checkedRubricIds === undefined);
+        return {
+          ...record, mistakeBook: retainedMistakeBook(record),
+          status, checkedRubricIds: scoredIds,
+          wrongCount: record.wrongCount + Number(shouldIncrement),
+          ...(shouldIncrement ? { wrongEventIds: [...(record.wrongEventIds ?? []), nextWrongEventId(now)] } : {}),
+        };
+      });
       return result;
     },
     setQuestionStatus: (id, status) => updateQuestion(id, (record) => ({
       ...record, mistakeBook: retainedMistakeBook(record), status,
     })),
     resetQuestionAttempt: (id) => updateQuestion(id, (record) => ({
-      status: 'unseen', wrongCount: record.wrongCount, mistakeBook: retainedMistakeBook(record),
+      status: 'unseen',
+      wrongCount: record.wrongCount,
+      ...(record.wrongEventIds ? { wrongEventIds: record.wrongEventIds } : {}),
+      mistakeBook: retainedMistakeBook(record),
     })),
     setMistakeBook: (id, checked) => updateProgress((previous, now) => ({
       ...previous,

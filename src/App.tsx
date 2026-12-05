@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import {
-  BrowserRouter,
+  HashRouter,
   Navigate,
   Route,
   Routes,
@@ -151,11 +151,11 @@ function AppShell() {
 
 export function App() {
   return (
-    <BrowserRouter basename={import.meta.env.BASE_URL}>
+    <HashRouter>
       <StudyStoreProvider>
         <AppShell />
       </StudyStoreProvider>
-    </BrowserRouter>
+    </HashRouter>
   );
 }
 

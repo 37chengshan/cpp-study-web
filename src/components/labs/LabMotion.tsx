@@ -15,7 +15,10 @@ export function useLabMotion(step: string | number, error = false) {
       const key = element.getAttribute('data-lab-object') ?? '';
       const box = element instanceof SVGElement ? (element as SVGGraphicsElement).getBBox() : element.getBoundingClientRect();
       const rawRotation = element.getAttribute('data-lab-rotation');
-      const pose = { x: box.x, y: box.y, text: element.textContent ?? '', opacity: element.getAttribute('opacity'), rotation: rawRotation === null ? null : Number(rawRotation) };
+      const isCenteredSvg = element instanceof SVGElement && (element.getAttribute('text-anchor') === 'middle' || getComputedStyle(element).textAnchor === 'middle');
+      const poseX = isCenteredSvg ? box.x + box.width / 2 : box.x;
+      const poseY = isCenteredSvg ? box.y + box.height / 2 : box.y;
+      const pose = { x: poseX, y: poseY, text: element.textContent ?? '', opacity: element.getAttribute('opacity'), rotation: rawRotation === null ? null : Number(rawRotation) };
       const from = prior.get(key);
       next.set(key, pose);
       if (reduced || !prior.size) return;
@@ -29,7 +32,7 @@ export function useLabMotion(step: string | number, error = false) {
         gsap.from(element, { y: -12, opacity: 0, duration: 0.38, ease: 'power2.out', clearProps: 'opacity,transform' });
       } else if (from.opacity !== pose.opacity && pose.opacity === '0.22') {
         gsap.fromTo(element, { opacity: 1 }, { scale: 0.76, y: 12, opacity: 0.22, transformOrigin: 'center', duration: 0.38, clearProps: 'opacity,transform' });
-      } else if (from.x !== pose.x || from.y !== pose.y) {
+      } else if (Math.abs(from.x - pose.x) > 0.5 || Math.abs(from.y - pose.y) > 0.5) {
         const x = from.x - pose.x;
         const y = from.y - pose.y;
         if (element.hasAttribute('data-lab-arc')) {
@@ -41,7 +44,7 @@ export function useLabMotion(step: string | number, error = false) {
           gsap.fromTo(element, { x, y }, { x: 0, y: 0, duration: 0.46, ease: 'power2.inOut', clearProps: 'transform' });
         }
       } else if (from.text !== pose.text) {
-        gsap.from(element, { scale: 1.12, opacity: 0.58, transformOrigin: 'center', duration: 0.4, clearProps: 'opacity,transform' });
+        gsap.from(element, { scale: 1.04, opacity: 0.58, transformOrigin: 'center', duration: 0.4, clearProps: 'opacity,transform' });
       }
     });
     if (reduced || !prior.size) return;

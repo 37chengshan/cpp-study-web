@@ -498,13 +498,24 @@ export function PointerMemoryLab() {
               })}
 
               {/* End marker cell */}
-              <rect x="270" y="140" width="322" height="44" rx="8" fill="var(--bg)" stroke="var(--line)" strokeDasharray="3 3" />
-              <text x="284" y="167" fontSize="12.5" fontFamily="var(--mono)" fill="var(--muted)">
-                {heapVariant === 'leak' && heapStep >= 2
-                  ? '0x2010: p 已移至数组尾外！delete[] p 丢失首地址 0x2000'
-                  : heapStep === 3
-                    ? '0x2000 整段 16 字节堆内存已安全归还，零泄漏'
-                    : '保持首地址 p == 0x2000 不动是唯一安全释放准则'}
+              <rect x="260" y="138" width="356" height="48" rx="8" fill="var(--bg)" stroke="var(--line)" strokeDasharray="3 3" />
+              <text x="274" y="157" fontSize="11.5" fontFamily="var(--mono)" fill="var(--muted)">
+                {heapVariant === 'leak' && heapStep >= 2 ? (
+                  <>
+                    <tspan x="274">0x2010: p 已移至数组尾外！</tspan>
+                    <tspan x="274" dy="17">delete[] p 丢失首地址 0x2000（内存泄漏）</tspan>
+                  </>
+                ) : heapStep === 3 ? (
+                  <>
+                    <tspan x="274">0x2000 整段 16 字节堆内存已安全归还</tspan>
+                    <tspan x="274" dy="17">首地址未被改写，零内存泄漏</tspan>
+                  </>
+                ) : (
+                  <>
+                    <tspan x="274">保持首地址 p == 0x2000 不动</tspan>
+                    <tspan x="274" dy="17">这是 delete[] p 唯一安全释放准则</tspan>
+                  </>
+                )}
               </text>
 
               {heapStep >= 1 && (heapVariant === 'leak' || heapStep < 3) && (

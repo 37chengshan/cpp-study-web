@@ -304,5 +304,11 @@ describe('StudyStoreProvider', () => {
     expect(restored.questionRecords[coding.id]).not.toHaveProperty('lastDraft');
     expect(restored.questionRecords[coding.id]).not.toHaveProperty('checkedRubricIds');
     expect(getMistakeQueue(questions, restored.questionRecords)).toEqual([choice]);
+
+    act(() => {
+      store.recordCodingEvaluation(coding, [], 'mistake', { countAttempt: true });
+      store.recordCodingEvaluation(coding, [], 'mistake', { countAttempt: true });
+    });
+    expect(store.state.questionRecords[coding.id].wrongCount).toBe(3);
   });
 });

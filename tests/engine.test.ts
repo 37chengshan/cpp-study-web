@@ -248,6 +248,41 @@ describe('进度备份与同步合并', () => {
     expect(restored.completedDays).toEqual([1]);
     expect(restored.toggleLog?.['day:2']?.checked).toBe(false);
   });
+
+  it('跨端离线错次独立累加且幂等、同毫秒冲突交换律一致、旧版错题合并保留', () => {
+    const devA = progress({
+      updatedAt: EARLIER,
+      toggleLog: { 'section:s1': { checked: true, updatedAt: EARLIER } },
+      questionRecords: {
+        q1: record({ status: 'mistake', wrongCount: 1, wrongEventIds: ['e-a'], mistakeBook: { checked: true, updatedAt: EARLIER }, lastAnsweredAt: EARLIER }),
+        qLegacy: record({ status: 'mistake', wrongCount: 2, lastAnsweredAt: EARLIER }),
+      },
+    });
+    const devB = progress({
+      updatedAt: EARLIER,
+      toggleLog: { 'section:s1': { checked: false, updatedAt: EARLIER } },
+      questionRecords: {
+        q1: record({ status: 'mistake', wrongCount: 1, wrongEventIds: ['e-b'], mistakeBook: { checked: false, updatedAt: EARLIER }, lastAnsweredAt: EARLIER }),
+        qLegacy: record({ status: 'mastered', wrongCount: 0, mistakeBook: { checked: false, updatedAt: '1970-01-01T00:00:00.000Z' }, lastAnsweredAt: LATER }),
+      },
+    });
+    const ab = mergeProgressStates(devA, devB);
+    const ba = mergeProgressStates(devB, devA);
+    expect(ab.questionRecords.q1.wrongCount).toBe(2);
+    expect(ab.questionRecords.q1.wrongEventIds).toEqual(['e-a', 'e-b']);
+    expect(ab.questionRecords.q1.mistakeBook).toEqual(ba.questionRecords.q1.mistakeBook);
+    expect(ab.toggleLog?.['section:s1']).toEqual(ba.toggleLog?.['section:s1']);
+    expect(ab.questionRecords.qLegacy.mistakeBook?.checked).toBe(true);
+    expect(ba.questionRecords.qLegacy.mistakeBook?.checked).toBe(true);
+    expect(mergeProgressStates(ab, devA).questionRecords.q1.wrongCount).toBe(2);
+
+    const explicitlyRemoved = progress({
+      questionRecords: {
+        qLegacy: record({ status: 'mastered', wrongCount: 0, mistakeBook: { checked: false, updatedAt: LATER }, lastAnsweredAt: LATER }),
+      },
+    });
+    expect(mergeProgressStates(devA, explicitlyRemoved).questionRecords.qLegacy.mistakeBook?.checked).toBe(false);
+  });
 });
 
 

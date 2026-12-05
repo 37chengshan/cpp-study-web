@@ -65,17 +65,15 @@ export function CodingQuestionCard({
   onResetAttempt,
   mockMode = false,
 }: CodingQuestionCardProps) {
-  const [draft, setDraft] = useState<string>(record?.lastDraft ?? '');
+  const [sessionDraft, setSessionDraft] = useState<string | undefined>(undefined);
   const [hintLevel, setHintLevel] = useState<number>(0);
   const [showReference, setShowReference] = useState<boolean>(false);
-  const [checkedRubricIds, setCheckedRubricIds] = useState<string[]>(
-    record?.checkedRubricIds ?? []
-  );
+  const [sessionRubricIds, setSessionRubricIds] = useState<string[] | undefined>(undefined);
   const [savedResult, setSavedResult] = useState<RubricScoreResult | null>(null);
 
   useEffect(() => {
-    setDraft(record?.lastDraft ?? '');
-    setCheckedRubricIds(record?.checkedRubricIds ?? []);
+    setSessionDraft(undefined);
+    setSessionRubricIds(undefined);
     setHintLevel(0);
     setShowReference(false);
     setSavedResult(null);
@@ -85,18 +83,23 @@ export function CodingQuestionCard({
     if (closedBookMode) {
       setShowReference(false);
       setHintLevel(0);
+      setSessionDraft(undefined);
+      setSessionRubricIds(undefined);
+      setSavedResult(null);
     }
   }, [closedBookMode]);
 
-  // Keep draft/rubric in sync if external import/cloud sync refreshes records.
-  useEffect(() => {
-    if (record?.lastDraft !== undefined && record.lastDraft !== draft && draft === '') {
-      setDraft(record.lastDraft);
-    }
-    if (record?.checkedRubricIds && checkedRubricIds.length === 0) {
-      setCheckedRubricIds(record.checkedRubricIds);
-    }
-  }, [record?.lastDraft, record?.checkedRubricIds]);
+  const draft = mockMode
+    ? (sessionDraft ?? record?.lastDraft ?? '')
+    : closedBookMode
+      ? (sessionDraft ?? '')
+      : (sessionDraft ?? record?.lastDraft ?? '');
+
+  const checkedRubricIds = mockMode
+    ? (sessionRubricIds ?? record?.checkedRubricIds ?? [])
+    : closedBookMode
+      ? (sessionRubricIds ?? [])
+      : (sessionRubricIds ?? record?.checkedRubricIds ?? []);
 
   const totalPoints = question.rubric.reduce((sum, item) => sum + item.points, 0);
   const checkedSet = new Set(checkedRubricIds);
@@ -106,7 +109,7 @@ export function CodingQuestionCard({
   );
 
   const handleDraftChange = (nextDraft: string) => {
-    setDraft(nextDraft);
+    setSessionDraft(nextDraft);
     onSaveDraft(nextDraft);
   };
 
@@ -129,11 +132,10 @@ export function CodingQuestionCard({
   };
 
   const toggleRubricPoint = (rubricId: string) => {
-    setCheckedRubricIds((prev) =>
-      prev.includes(rubricId)
-        ? prev.filter((id) => id !== rubricId)
-        : [...prev, rubricId]
-    );
+    const next = checkedRubricIds.includes(rubricId)
+      ? checkedRubricIds.filter((id) => id !== rubricId)
+      : [...checkedRubricIds, rubricId];
+    setSessionRubricIds(next);
     setSavedResult(null);
   };
 
@@ -146,8 +148,8 @@ export function CodingQuestionCard({
 
   const resetAttempt = () => {
     if (draft && !window.confirm('重做本题会清空本题草稿和自评，不会移出错题本。继续吗？')) return;
-    setDraft('');
-    setCheckedRubricIds([]);
+    setSessionDraft('');
+    setSessionRubricIds([]);
     setSavedResult(null);
     setHintLevel(0);
     setShowReference(false);
@@ -209,7 +211,7 @@ export function CodingQuestionCard({
               载入题干框架
             </button>
           )}
-          {onResetAttempt && (draft.length > 0 || record?.checkedRubricIds !== undefined || checkedRubricIds.length > 0 || hintLevel > 0 || showReference) ? (
+          {onResetAttempt && (draft.length > 0 || (!closedBookMode && record?.checkedRubricIds !== undefined) || checkedRubricIds.length > 0 || hintLevel > 0 || showReference) ? (
             <button type="button" className="lab-ctrl-btn" onClick={resetAttempt}>
               <RotateCcw size={13} /> 重做本题
             </button>

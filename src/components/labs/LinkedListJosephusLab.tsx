@@ -674,6 +674,8 @@ export function LinkedListJosephusLab() {
             <button
               type="button"
               className="lab-ctrl-btn"
+              aria-label="上一帧"
+              title="上一帧"
               disabled={jStep === 0}
               onClick={() => {
                 setPlaying(false);
@@ -685,6 +687,8 @@ export function LinkedListJosephusLab() {
             <button
               type="button"
               className="lab-ctrl-btn"
+              aria-label="下一帧"
+              title="下一帧"
               disabled={jStep >= jFrames.length - 1}
               onClick={() => {
                 setPlaying(false);
@@ -696,6 +700,8 @@ export function LinkedListJosephusLab() {
             <button
               type="button"
               className="lab-ctrl-btn"
+              aria-label="重置约瑟夫环"
+              title="重置约瑟夫环"
               onClick={() => {
                 setPlaying(false);
                 setJStep(0);

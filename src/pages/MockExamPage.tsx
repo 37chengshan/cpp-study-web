@@ -239,7 +239,7 @@ export function MockExamPage() {
       }
       const checkedIds = sessionRubrics[q.id] ?? [];
       const override = sessionCodingOverrides[q.id];
-      const res = recordCodingEvaluation(q, checkedIds, override);
+      const res = recordCodingEvaluation(q, checkedIds, override, { countAttempt: true });
       const finalStatus = override ?? res.recommendedStatus;
       if (finalStatus === 'mistake' || finalStatus === 'review') {
         setMistakeBook(q.id, true);

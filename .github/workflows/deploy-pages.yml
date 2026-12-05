@@ -36,9 +36,15 @@ jobs:
         env:
           VITE_BASE_PATH: /cpp-study-web/
 
-      - name: Configure SPA 404 fallback and disable Jekyll
+      - name: Configure HashRouter 404 redirect and disable Jekyll
         run: |
-          cp dist/index.html dist/404.html
+          cat <<'EOF' > dist/404.html
+          <!doctype html><meta charset="utf-8"><script>
+          var base='/cpp-study-web',p=location.pathname,rel=p.indexOf(base)===0?p.slice(base.length):p;
+          if(!rel||rel[0]!=='/')rel='/'+rel;
+          location.replace(base+'/#'+rel+location.search+location.hash);
+          </script>
+          EOF
           touch dist/.nojekyll
 
       - name: Setup Pages

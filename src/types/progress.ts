@@ -6,6 +6,7 @@ export type ThemeMode = 'light' | 'dark';
 export interface QuestionProgressRecord {
   status: QuestionMasteryStatus;
   wrongCount: number;
+  wrongEventIds?: string[];
   lastSelectedOption?: number;
   lastDraft?: string;
   checkedRubricIds?: string[];
