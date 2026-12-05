@@ -15,6 +15,7 @@ import {
   ChapterWeightChart,
   HeroParticleCanvas,
   ScrambleHeading,
+  type ScrambleSegment,
 } from '../components/home';
 import { ChapterAccordionCard } from '../components/study';
 import { CHAPTERS } from '../data/chapters';
@@ -33,6 +34,26 @@ type GridColumns = 1 | 2;
 
 const RESUMABLE_PREFIXES = ['/study', '/labs', '/quiz', '/mistakes', '/mock', '/roadmap'];
 const FIRST_STUDY_PATH = `/study/${CHAPTERS[0].id}/${CHAPTERS[0].sections[0].id}`;
+
+const HERO_SCRAMBLE_SEGMENTS: ScrambleSegment[] = [
+  { text: '读懂机制，' },
+  { text: '写对 C++ 大题。', em: true, className: 'keep-together', breakBefore: true },
+];
+const CHART_SCRAMBLE_SEGMENTS: ScrambleSegment[] = [
+  { text: '十二章里，考频的' },
+  { text: '起伏', em: true },
+  { text: '。' },
+];
+const MATRIX_SCRAMBLE_SEGMENTS: ScrambleSegment[] = [
+  { text: '按权重重组，思路' },
+  { text: '不会迷路', em: true },
+  { text: '。' },
+];
+const SPRINT_SCRAMBLE_SEGMENTS: ScrambleSegment[] = [
+  { text: '一天一关，稳稳' },
+  { text: '推到交卷', em: true },
+  { text: '。' },
+];
 
 export function HomePage() {
   const { state } = useStudyStore();
@@ -249,13 +270,16 @@ export function HomePage() {
 
         <div className="editorial-hero-foot">
           <div className="editorial-hero-copy">
-            <h1 className="hero-title editorial-hero-title">
-              读懂机制，<br />
-              <em className="keep-together">写对 C++ 大题。</em>
-              <span className="editorial-latin-sub">
-                Pointers, Memory, Polymorphism — every line on purpose.
-              </span>
-            </h1>
+            <ScrambleHeading
+              as="h1"
+              className="hero-title editorial-hero-title"
+              segments={HERO_SCRAMBLE_SEGMENTS}
+              trailing={
+                <span className="editorial-latin-sub">
+                  Pointers, Memory, Polymorphism — every line on purpose.
+                </span>
+              }
+            />
 
             <p className="hero-desc editorial-hero-desc">
               按闭卷权重重组 12 章讲义，把微填空、7 个动态工程实验与 89 道题（含 62 道课件原题）拉到台前练习。
@@ -316,9 +340,10 @@ export function HomePage() {
           </div>
           <div>
             <p className="editorial-kicker mono-num">SIGNAL · 手写 SVG 考情曲线</p>
-            <h2 className="editorial-sec-title">
-              十二章里，考频的<em>起伏</em>。
-            </h2>
+            <ScrambleHeading
+              className="editorial-sec-title"
+              segments={CHART_SCRAMBLE_SEGMENTS}
+            />
           </div>
           <p className="editorial-lede">
             逐章汇总闭卷考频星级与当前精读、刷题掌握度，悬停查看各章详情，点击节点直达对应章节精读。
@@ -340,9 +365,10 @@ export function HomePage() {
           </div>
           <div>
             <p className="editorial-kicker mono-num">LAYOUT · FLIP 考纲矩阵</p>
-            <h2 className="editorial-sec-title">
-              按权重重组，思路<em>不会迷路</em>。
-            </h2>
+            <ScrambleHeading
+              className="editorial-sec-title"
+              segments={MATRIX_SCRAMBLE_SEGMENTS}
+            />
           </div>
           <p className="editorial-lede">
             支持按核心深学或高频精简筛选、按 5★ 考频置顶排序及切换分栏视图，展开任意章卡片即可直达小节与实验。
@@ -472,9 +498,10 @@ export function HomePage() {
           </div>
           <div>
             <p className="editorial-kicker mono-num">SPRINT · 20 天冲刺编排</p>
-            <h2 className="editorial-sec-title">
-              一天一关，稳稳<em>推到交卷</em>。
-            </h2>
+            <ScrambleHeading
+              className="editorial-sec-title"
+              segments={SPRINT_SCRAMBLE_SEGMENTS}
+            />
           </div>
           <div className="editorial-sprint-cta">
             <p className="editorial-lede" style={{ marginBottom: 10 }}>
