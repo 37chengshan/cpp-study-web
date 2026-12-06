@@ -88,6 +88,7 @@ export function measureLedge(ledge: ScannedLedge, win: Window, safeTop: number):
     top: rect.top,
     height: rect.height,
   };
+  if (measured.right <= measured.left || measured.top < 0 || measured.top >= win.innerHeight) return null;
   if (measured.kind === 'doc' && shouldDetachDocHost(measured, win.innerHeight, safeTop)) return null;
   return measured;
 }

@@ -38,7 +38,7 @@ function LivePet({ kind, routeKey }: { kind: ActivePetKind; routeKey: string }) 
   );
 }
 
-export function PixelPetStage({ routeKey }: { routeKey: string }) {
+export function PixelPetStage({ routeKey, suspended = false }: { routeKey: string; suspended?: boolean }) {
   const [kind, setKind] = useState(() => loadTweaks().pet);
   useLayoutEffect(() => {
     const onTweaksChange = (event: Event) => {
@@ -48,5 +48,5 @@ export function PixelPetStage({ routeKey }: { routeKey: string }) {
     return () => window.removeEventListener(TWEAKS_EVENT, onTweaksChange);
   }, []);
 
-  return kind === 'off' ? null : <LivePet kind={kind} routeKey={routeKey} />;
+  return suspended || kind === 'off' ? null : <LivePet kind={kind} routeKey={routeKey} />;
 }

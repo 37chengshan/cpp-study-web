@@ -85,6 +85,28 @@ describe('pet ledges', () => {
     expect(findSweptLandingLedge({ x: 120, y: 145 }, { x: 110, y: 100 }, [upper, floor])).toBeNull();
   });
 
+  it('keeps only fixed ledges with a visible top edge and a nonempty clipped width', () => {
+    const element = document.createElement('button');
+    element.className = TWEAKS_TRIGGER;
+    document.body.append(element);
+    try {
+      const { innerWidth: width, innerHeight: height } = window;
+      for (const [x, y, w, h] of [
+        [width * 1.4, height - 40, 100, 40], [-100, height - 40, 100, 40],
+        [width - 8, height - 40, 100, 40], [100, -1, 100, 40], [100, height, 100, 40],
+      ]) {
+        element.getBoundingClientRect = () => new DOMRect(x, y, w, h);
+        expect(scanVisibleLedges(document, window).map(({ id }) => id)).toEqual([VIEWPORT_BOTTOM]);
+      }
+      element.getBoundingClientRect = () => new DOMRect(width - 72, height - 40, 100, 40);
+      expect(scanVisibleLedges(document, window)[0]).toMatchObject({
+        id: TWEAKS_TRIGGER, left: width - 72, right: width - 8, top: height - 40,
+      });
+    } finally {
+      element.remove();
+    }
+  });
+
   it('passes through narrow and covered lines and always catches the viewport bottom', () => {
     const occluders = [{ left: 0, right: 610, top: 0, bottom: 64 }, { ...drawer, bottom: 550 }];
     const candidates = [
@@ -239,6 +261,17 @@ describe('shared pixel pet stage', () => {
     click('.tweaks-close-btn');
     expect(pet.style.transform).toContain('540px, 560px');
     expect(raf).not.toHaveBeenCalled();
+  });
+
+  it('lands on the visible viewport floor when the Tweaks trigger is offscreen', () => {
+    vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains(TWEAKS_TRIGGER)
+        ? new DOMRect(window.innerWidth * 1.4, window.innerHeight - 40, 100, 40)
+        : new DOMRect();
+    });
+    render('home');
+    const pet = container.querySelector<HTMLElement>(entitySelector)!;
+    expect(pet.style.transform).toBe(`translate3d(36px, ${window.innerHeight}px, 0) rotate(0deg)`);
   });
 
   it('finishes a drag when the active pointer moves and releases directly on window', () => {

@@ -12,18 +12,24 @@ import {
   useNavigate,
 } from 'react-router-dom';
 import { ChunkErrorBoundary } from './components/common/ChunkErrorBoundary';
+import { BootSplash } from './components/layout/BootSplash';
 import type { CloudSyncDraft } from './components/layout/CloudSyncModal';
 import { TopNav } from './components/layout/TopNav';
 import { TweaksPanel } from './components/layout/TweaksPanel';
 import { PixelPetStage } from './components/pets/PixelPetStage';
 import { countCurrentMistakes } from './data/questionCatalog';
+import type { ActivePetKind } from './pets/sprites';
 import { StudyStoreProvider, useStudyStore } from './store';
+import {
+  BOOT_SPLASH_EXIT_EVENT, getBootSplashStorage, markBootSplashPlayed, resolveOpeningPet, shouldShowBootSplash,
+} from './utils/bootSplash';
 import { createLoadableComponent } from './utils/loadableComponent';
 import { prefersReducedMotion, subscribeToMotionPreference } from './utils/motion';
 import {
   getNavDirection, NavDirectionProvider, type NavDirectionState, type TopNavPath,
 } from './utils/navDirection';
 import { usePointerMicroEffects } from './utils/pointerEffects';
+import { applyTweaks, loadTweaks } from './utils/tweaks';
 
 function createTabRoute(load: () => Promise<ComponentType>, prefetch?: () => Promise<unknown>) {
   const { Component: Page, preload, isReady } = createLoadableComponent(load);
@@ -85,6 +91,58 @@ function AppShell() {
     disconnectCloudSync,
     syncNow,
   } = useStudyStore();
+
+  const [openingPet, setOpeningPet] = useState<ActivePetKind | null>(() =>
+    shouldShowBootSplash(getBootSplashStorage()) ? resolveOpeningPet(loadTweaks().pet) : null,
+  );
+  const [bootExiting, setBootExiting] = useState(false);
+  const [bootLanded, setBootLanded] = useState(false);
+  const appShellRef = useRef<HTMLDivElement>(null);
+  const bootPlaying = openingPet !== null;
+  const bootOpaque = bootPlaying && !bootExiting;
+  const bootOpaqueRef = useRef(bootOpaque);
+  bootOpaqueRef.current = bootOpaque;
+  const bootActive = bootPlaying && !bootLanded;
+
+  useLayoutEffect(() => {
+    if (!bootPlaying) return;
+    document.documentElement.dataset.bootSplash = bootExiting ? 'exiting' : 'active';
+    markBootSplashPlayed(getBootSplashStorage());
+    if (bootExiting) {
+      window.dispatchEvent(new Event(BOOT_SPLASH_EXIT_EVENT));
+    }
+  }, [bootPlaying, bootExiting]);
+
+  useLayoutEffect(() => {
+    if (!bootPlaying) return;
+    return () => {
+      delete document.documentElement.dataset.bootSplash;
+      window.dispatchEvent(new Event(BOOT_SPLASH_EXIT_EVENT));
+    };
+  }, [bootPlaying]);
+
+  useLayoutEffect(() => {
+    const shell = appShellRef.current as (HTMLDivElement & { inert?: boolean }) | null;
+    if (!shell) return;
+    shell.inert = bootOpaque;
+    if (bootOpaque && document.activeElement instanceof HTMLElement && shell.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+    return () => {
+      shell.inert = false;
+    };
+  }, [bootOpaque]);
+
+  const startBootExit = useCallback(() => setBootExiting(true), []);
+  const finishBoot = useCallback(() => {
+    setBootExiting(false);
+    setOpeningPet(null);
+  }, []);
+  const landBoot = useCallback(() => {
+    const tweaks = loadTweaks();
+    if (tweaks.pet === 'off') applyTweaks({ ...tweaks, pet: 'crab' });
+    setBootLanded(true);
+  }, []);
 
   const [modal, setModal] = useState<{ kind: ModalKind; open: boolean } | null>(null);
   const searchDraft = useRef('');
@@ -189,6 +247,7 @@ function AppShell() {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        if (bootOpaqueRef.current) return;
         setModal((current) => {
           if (current?.open) return current.kind === 'sync' ? current : { ...current, open: false };
           return { kind: 'search', open: true };
@@ -256,7 +315,7 @@ function AppShell() {
 
   return (
     <NavDirectionProvider value={navState}>
-      <div className="app-shell">
+      <div className="app-shell" ref={appShellRef}>
         <TopNav
           theme={state.theme}
           closedBookMode={state.closedBookMode}
@@ -344,8 +403,17 @@ function AppShell() {
         )}
 
         <TweaksPanel theme={state.theme} onSetTheme={setTheme} />
-        <PixelPetStage routeKey={location.key} />
+        <PixelPetStage routeKey={location.key} suspended={bootActive} />
       </div>
+      {openingPet && (
+        <BootSplash
+          isHome={location.pathname === '/'}
+          openingPet={openingPet}
+          onExiting={startBootExit}
+          onLanded={landBoot}
+          onComplete={finishBoot}
+        />
+      )}
     </NavDirectionProvider>
   );
 }

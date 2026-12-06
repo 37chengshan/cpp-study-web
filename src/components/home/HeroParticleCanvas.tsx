@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { HERO_READY_EVENT } from '../../utils/bootSplash';
 import { prefersReducedMotion } from '../../utils/motion';
 import { loadTweaks, TWEAKS_EVENT, type ParticleDensity } from '../../utils/tweaks';
 
@@ -497,6 +498,16 @@ export function HeroParticleCanvas() {
       ctx.globalAlpha = 1;
     };
 
+    let heroReady = false;
+    const drawBuiltFrame = () => {
+      draw();
+      if (!heroReady) {
+        heroReady = true;
+        document.documentElement.dataset.heroReady = '1';
+        window.dispatchEvent(new Event(HERO_READY_EVENT));
+      }
+    };
+
     const build = (
       mode: BuildMode = 'initial',
       force = false,
@@ -534,7 +545,7 @@ export function HeroParticleCanvas() {
       const T = targets.length;
       if (T === 0) {
         pts = [];
-        draw();
+        drawBuiltFrame();
         return;
       }
 
@@ -581,7 +592,7 @@ export function HeroParticleCanvas() {
           };
         }
         pts = next;
-        draw();
+        drawBuiltFrame();
         return;
       }
 
@@ -644,7 +655,7 @@ export function HeroParticleCanvas() {
       }
 
       pts = next;
-      draw();
+      drawBuiltFrame();
     };
 
     const step = (now: number) => {
@@ -883,6 +894,7 @@ export function HeroParticleCanvas() {
 
     return () => {
       disposed = true;
+      if (heroReady) delete document.documentElement.dataset.heroReady;
       running = false;
       rebuildRef.current = null;
       window.cancelAnimationFrame(rafId);

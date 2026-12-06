@@ -255,7 +255,7 @@ export function HomePage() {
         <div className="editorial-masthead mono-num">
           <span className="editorial-masthead-title">
             <span className="editorial-dot" aria-hidden="true" />
-            <span>《测控软件设计基础（C++）》闭卷备考</span>
+            <span>《测控软件设计基础（C++）》备考</span>
           </span>
           <span className="editorial-masthead-mid">12 章精读 · 7 实验台 · {TOTAL_QUESTION_COUNT} 道题（{PPT_ORIGINAL_QUESTION_COUNT} 课件原题）</span>
         </div>

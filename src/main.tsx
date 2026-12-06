@@ -12,6 +12,7 @@ import './styles/base.css';
 import './styles/app.css';
 import './styles/labs.css';
 import './styles/pets.css';
+import './styles/bootSplash.css';
 import { App } from './App';
 import { applyTweaks, loadTweaks } from './utils/tweaks';
 

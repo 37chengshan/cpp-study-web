@@ -207,3 +207,50 @@
 - **Codex 允许修改/新增**：`src/styles/tokens.css`、`src/styles/app.css`、`src/styles/pets.css`、`src/utils/tweaks.ts`、`src/pets/`、`src/components/pets/`、`src/components/layout/TweaksPanel.tsx`、`src/App.tsx`、`src/main.tsx`、`tests/pixelPets.test.ts`。
 - **禁止修改**：`GEMINI.md`、`AGENTS.md`、`src/data/*`、`src/pages/*`、`src/components/home/*`、`src/components/labs/*`、`src/components/quiz/*`、`src/components/study/*`。
 - **交付验证**：`src/styles/tokens.css` 之外 0 裸 `#hex`、CSS 0 处 `transition: all`、`npm test` 全部通过（含 `tests/pixelPets.test.ts`）、`vite build` 双 base 均通过，并通过 Chrome 多视口实测与 1 轮 Codex 终审。
+
+---
+
+## 9. 像素代码可视化开屏加载动画
+
+> 已于交互预览 `opening-loader-s2-final-5a9c.html` 对齐全部 7 项细节并获用户拍板开工，由 Codex（GPT）落地实现并经多轮独立审查验收：
+
+### 1. 响应式形态与零跳过角标
+- 复用 `tokens.css` 同底暖纸/夜读色板与纸面质感（`tokens.css` 之外 0 裸 `#hex`、CSS 0 处 `transition: all`），自动适配浅/深双主题与 4 种主色。
+- **电脑端（`>= 640px`）**：横向窗口卡片，4 个像素记忆槽 `1×4` 一字横排。
+- **手机端（`< 640px`）**：竖向长方体卡片，4 个记忆槽采用 **`2×2` 宫格**。
+- 界面**不显示**任何跳过提示框 / 跳过角标。
+
+### 2. 5 行 C++ 代码与散落淡入排齐动效
+- 卡片顶部标题栏为 `boot.cpp · C++复习系统`（手机端紧凑显示 `boot.cpp`）+ 右侧动态指针读数 `p = 0x7ff0`..`0x7ffc`。
+- 展示 5 行精炼 C++ 代码：
+  - `01` `#include <cpp_study.hpp>`
+  - `02` `Pet* p = &mem[0];`
+  - `03` `while (!page.ready()) ++p;`
+  - `04` `dock(*p, ui::tweaks);`
+  - `05` `return 0;`
+- 打开网页加载时，5 行代码的词元以**零散漂浮淡入**形式进入卡片，随后顺滑收拢并整齐排布在对应 `01`–`05` 行号之后。
+
+### 3. 四槽像素宠、标签与同帧同步高亮
+- 直接复用 `src/pets/sprites.ts` 像素精灵与渲染器（零精灵重复），4 个槽位依次为：
+  - `0x7ff0`：橙色小螃蟹 — `章节`
+  - `0x7ff4`：紫色哈基米 — `实验`
+  - `0x7ff8`：白色小白龙 — `题库`
+  - `0x7ffc`：蓝色小鲸鱼 — **`吃白饭`**
+- 指针 `*p` 扫描经过或选中槽位时，**橙色边框、槽位底色、顶部 `*p` 标签与下方橙色文字必须同帧同步切换**（不出现边框缓动滞后于文字变色的错位）。
+
+### 4. 底栏状态与真实页面加载同步门禁
+- 卡片底栏左侧展示 **`✓ 字体`** 与 **`✓ 页面就绪`**，右侧展示扫描状态（`WHILE (!READY)` → `SEEKING PET...` → 具体目标宠信息 `*p → 0x7ff0 · 小螃蟹` / `*p → 0x7ff4 · 哈基米` / `*p → 0x7ff8 · 小白龙` / `*p → 0x7ffc · 吃白饭`）。
+- 开屏遮罩覆盖在顶层期间，底层真实页面（路由组件、`document.fonts.ready`、首页 `HeroParticleCanvas` 首帧）在后台并行加载与绘制完成；
+- 扫描采用“先快后稳”节奏：未就绪前以 `210 → 175 → 145ms` 递进持续循环跳动；页面就绪后按剩余步数平分固定 `~560ms` 预算，**禁止瞬移跳转**，按 `(idx + 1) % 4` 顺次自然移动到目标桌宠槽位，微停 `260ms` 锁定并依次触发 `04 dock(*p, ui::tweaks);` 与 `05 return 0;`（`260ms`），再进入两拍退场（附 `2400ms` 极端弱网兜底超时，确保绝不卡死）。
+- 首页 `PinyinHeading` 在开屏淡出触发时同步启动，保障幕布散去时底层页面已自然加载就绪。
+
+### 5. 两拍退场、贴合贝塞尔弧线落位、彩蛋与关闭桌宠策略
+- 退场拆成两拍：先做约 `115ms` 起跳蓄力（目标宠微下蹲压扁再弹起，未选中 3 只桌宠同步眨眼并下沉 `1px` 目送），约 `85ms` 后幕布再开始柔和淡出（`540ms`）；同时桌宠中心与身后短拖尾虚线由**同一条低张力二次贝塞尔曲线**精确驱动，沿曲线贴合飞向真实 `.tweaks-trigger`（或已展开抽屉）顶边停靠位置（约 `620ms`，飞行末段带轻盈回正与微过冲并稳落于 `0°`、拖尾随落地同步消散）。
+- 落地瞬间无缝交接给 `PixelPetStage`（0px 跳变），触发 `.tweaks-trigger` 微压回弹，并在桌宠头顶短暂浮现 `return 0;`（约 `880ms`）后销毁开屏节点与全部定时器/`rAF`。
+- 若用户此前把桌宠设为 `× 关闭`（`pet === 'off'`），开屏动画**保持不变**，仍由 **橙色小螃蟹** 走完落位至 `Tweaks` 上并激活为 `crab`（用户如需关闭可手动再次点 `×`）；若此前已选中 `crab` / `cat` / `dragon` / `whale`，则由对应桌宠落位。
+
+### 6. 播放频率、偏好与目录边界
+- **每个浏览器标签页仅首次打开播一遍**（使用 `sessionStorage` 键 `cpp-study-web:boot-played` 记录；同标签刷新与站内路由切换不重播）。
+- 系统 `prefers-reduced-motion: reduce` 或 `Tweaks -> 动效 关` 时直接跳过开屏（0 阻塞、0 `rAF`）。
+- **Codex 允许修改/新增**：`src/utils/bootSplash.ts`、`src/components/layout/BootSplash.tsx`、`src/styles/bootSplash.css`、`src/styles/app.css`、`src/main.tsx`、`src/App.tsx`、`src/components/pets/PixelPetStage.tsx`、`src/pets/physics.ts`、`src/components/home/HeroParticleCanvas.tsx`、`src/components/home/PinyinHeading.tsx`、`tests/bootSplash.test.ts`、`tests/pixelPets.test.ts`（保留现有 `src/pages/HomePage.tsx` 标题改动不回退）。
+- **禁止修改**：`GEMINI.md`、`AGENTS.md`、`src/data/*`。

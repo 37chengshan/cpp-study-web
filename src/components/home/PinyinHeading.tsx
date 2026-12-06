@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { BOOT_SPLASH_EXIT_EVENT } from '../../utils/bootSplash';
 import { prefersReducedMotion, subscribeToMotionPreference } from '../../utils/motion';
 import { useNavDirection } from '../../utils/navDirection';
 
@@ -232,16 +233,27 @@ export function PinyinHeading({
     t += 40;
     timeline.push({ at: t, frame: FINAL_FRAME });
 
-    for (const entry of timeline) {
-      const id = window.setTimeout(() => {
-        if (!disposed) setFrame(entry.frame);
-      }, entry.at);
-      timers.push(id);
+    let started = false;
+    const startTyping = () => {
+      if (started || disposed || prefersReducedMotion()) return;
+      started = true;
+      for (const entry of timeline) {
+        const id = window.setTimeout(() => {
+          if (!disposed) setFrame(entry.frame);
+        }, entry.at);
+        timers.push(id);
+      }
+    };
+    if (document.documentElement.dataset.bootSplash === 'active') {
+      window.addEventListener(BOOT_SPLASH_EXIT_EVENT, startTyping, { once: true });
+    } else {
+      startTyping();
     }
 
     return () => {
       disposed = true;
       clearTimers();
+      window.removeEventListener(BOOT_SPLASH_EXIT_EVENT, startTyping);
       unsubscribe();
     };
   }, [baseDelay, transitionId]);
