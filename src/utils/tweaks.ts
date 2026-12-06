@@ -2,12 +2,16 @@ export type AccentId = 'vermilion' | 'indigo' | 'pine' | 'amber';
 export type MotionPref = 'on' | 'off';
 export type ParticleDensity = 0.7 | 1 | 1.4;
 export type PetKind = 'off' | 'crab' | 'cat' | 'dragon' | 'whale';
+export type SoundPref = 'off' | 'on';
+export type PetBadgeId = 'none' | 'pointer' | 'vptr' | 'mutex';
 
 export interface TweaksState {
   accent: AccentId;
   motion: MotionPref;
   density: ParticleDensity;
   pet: PetKind;
+  sound: SoundPref;
+  petBadge: PetBadgeId;
 }
 
 export const TWEAKS_STORAGE_KEY = 'cpp-study-web:tweaks';
@@ -19,11 +23,14 @@ export const DEFAULT_TWEAKS: TweaksState = {
   motion: 'on',
   density: 1,
   pet: 'crab',
+  sound: 'off',
+  petBadge: 'none',
 };
 
 const VALID_ACCENTS = new Set<AccentId>(['vermilion', 'indigo', 'pine', 'amber']);
 const VALID_DENSITIES = new Set<ParticleDensity>([0.7, 1, 1.4]);
 const VALID_PETS = new Set<PetKind>(['off', 'crab', 'cat', 'dragon', 'whale']);
+const VALID_BADGES = new Set<PetBadgeId>(['none', 'pointer', 'vptr', 'mutex']);
 
 export function parseTweaks(raw: unknown): TweaksState {
   if (typeof raw !== 'object' || raw === null) return { ...DEFAULT_TWEAKS };
@@ -33,7 +40,11 @@ export function parseTweaks(raw: unknown): TweaksState {
   const densityNum = Number(obj.density) as ParticleDensity;
   const density = VALID_DENSITIES.has(densityNum) ? densityNum : DEFAULT_TWEAKS.density;
   const pet = VALID_PETS.has(obj.pet as PetKind) ? (obj.pet as PetKind) : DEFAULT_TWEAKS.pet;
-  return { accent, motion, density, pet };
+  const sound: SoundPref = obj.sound === 'on' ? 'on' : 'off';
+  const petBadge = VALID_BADGES.has(obj.petBadge as PetBadgeId)
+    ? (obj.petBadge as PetBadgeId)
+    : DEFAULT_TWEAKS.petBadge;
+  return { accent, motion, density, pet, sound, petBadge };
 }
 
 export function loadTweaks(): TweaksState {

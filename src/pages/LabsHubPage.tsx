@@ -10,6 +10,7 @@ import { TRACER_IDS } from '../data/tracerCatalog';
 import { LabStage, preloadLabById } from '../components/labs/LabStage';
 import { preloadTracerHub, TracerHubPanel } from '../components/labs/loadTracerPanels';
 import type { LabId } from '../types';
+import { playSound } from '../utils/sound';
 
 type HubMode = 'labs' | 'tracers';
 
@@ -66,12 +67,14 @@ export function LabsHubPage() {
   const firstSectionId = targetChapter?.sections[0]?.id;
 
   const selectLab = (labId: LabId) => {
+    if (mode !== 'labs' || currentLab.id !== labId) playSound('nav');
     startTransition(() => {
       setSearchParams({ lab: labId });
     });
   };
 
   const selectTracer = (tracerId: string) => {
+    if (mode !== 'tracers' || currentTracerId !== tracerId) playSound('nav');
     startTransition(() => {
       setSearchParams({ tracer: tracerId });
     });

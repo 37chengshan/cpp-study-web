@@ -219,7 +219,7 @@ export function MockExamPage({ bank }: { bank: typeof import('../data/questions'
       const override = sessionChoiceOverrides[q.id];
       let finalStatus: QuestionMasteryStatus;
       if (chosen !== undefined) {
-        const res = recordChoiceAnswer(q, chosen);
+        const res = recordChoiceAnswer(q, chosen, { silent: true });
         finalStatus = override ?? res.status;
         if (override && override !== res.status) {
           setQuestionStatus(q.id, override);
@@ -229,7 +229,7 @@ export function MockExamPage({ bank }: { bank: typeof import('../data/questions'
         setQuestionStatus(q.id, finalStatus);
       }
       if (finalStatus === 'mistake' || finalStatus === 'review') {
-        setMistakeBook(q.id, true);
+        setMistakeBook(q.id, true, { silent: true });
         mistakeQuestionIds.push(q.id);
       }
     }
@@ -241,10 +241,10 @@ export function MockExamPage({ bank }: { bank: typeof import('../data/questions'
       }
       const checkedIds = sessionRubrics[q.id] ?? [];
       const override = sessionCodingOverrides[q.id];
-      const res = recordCodingEvaluation(q, checkedIds, override, { countAttempt: true });
+      const res = recordCodingEvaluation(q, checkedIds, override, { countAttempt: true, silent: true });
       const finalStatus = override ?? res.recommendedStatus;
       if (finalStatus === 'mistake' || finalStatus === 'review') {
-        setMistakeBook(q.id, true);
+        setMistakeBook(q.id, true, { silent: true });
         mistakeQuestionIds.push(q.id);
       }
     }

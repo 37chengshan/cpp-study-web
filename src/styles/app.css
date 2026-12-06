@@ -168,6 +168,15 @@
   color: var(--accent);
 }
 
+.icon-pill-btn.icon-circle-btn {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
 /* Containers */
 .page-measure {
   width: 100%;
@@ -1559,6 +1568,14 @@
   .brand-link {
     order: 1;
     font-size: 16px;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .brand-link > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .topbar-actions {
@@ -1769,14 +1786,36 @@
 .nav-links > .nav-link.is-active { background: transparent; font-weight: 400; }
 
 @media (min-width: 901px) {
-  .topbar-inner { gap: 12px; padding-inline: 16px; }
+  .topbar-inner {
+    max-width: min(1280px, 100%);
+    justify-content: center;
+    gap: clamp(12px, 1.8vw, 24px);
+    padding-inline: 16px;
+  }
   .nav-links { overflow: visible; gap: 2px; }
   .nav-link { padding-inline: 9px; }
   .topbar-actions { gap: 6px; }
-  .topbar-actions .icon-pill-btn { padding-inline: 9px; }
+  .topbar-actions .icon-pill-btn:not(.icon-circle-btn) { padding-inline: 9px; }
 }
-@media (min-width: 901px) and (max-width: 1180px) {
+@media (min-width: 901px) and (max-width: 1220px) {
   .topbar-nav-hide-md { display: none; }
+}
+@media (min-width: 901px) and (max-width: 1060px) {
+  .topbar-inner {
+    gap: 8px;
+    padding-inline: 10px;
+  }
+  .brand-link {
+    font-size: 15.5px;
+    gap: 6px;
+  }
+  .nav-link {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  .topbar-nav-hide-sm {
+    display: none;
+  }
 }
 
 .reading-progress {
@@ -1799,9 +1838,11 @@
 .labs-hub .lab-frame { margin-top: 12px; }
 
 @media (max-width: 480px) {
-  .topbar-inner { column-gap: 6px; }
+  .topbar-inner { column-gap: 6px; padding-inline: 12px; }
+  .brand-link { font-size: 14.5px; gap: 6px; min-width: 0; }
   .topbar-actions { gap: 4px; }
-  .topbar-actions .icon-pill-btn { padding-inline: 7px; }
+  .topbar-actions .icon-pill-btn:not(.icon-circle-btn) { padding-inline: 7px; }
+  .topbar-actions .icon-circle-btn { width: 32px; height: 32px; min-height: 32px; padding: 0; }
   .home-hero .hero-layout { gap: 20px; }
   .home-hero .hero-title-sub { text-wrap: balance; }
   .hero-metrics { padding: 12px; }
@@ -1809,6 +1850,11 @@
   .labs-hub .lab-frame { padding: 10px; }
   .hub-selector-rail { gap: 2px; }
   .hub-selector-chip { padding-inline: 7px; font-size: 12px; }
+}
+@media (max-width: 360px) {
+  .brand-link {
+    font-size: 13.5px;
+  }
 }
 
 /* Editorial Print-Specimen Layout, Particle Hero, SVG Weight Chart, FLIP & Tweaks */
@@ -2536,6 +2582,50 @@
 .tweaks-seg-btn[aria-pressed="true"] {
   background-color: var(--accent-fill);
   color: var(--on-accent);
+}
+
+.tweaks-badges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+  margin-inline-start: auto;
+}
+
+.tweaks-badge-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line-strong);
+  background-color: var(--surface-recessed);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  transition: background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.tweaks-badge-btn:not(:disabled):hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.tweaks-badge-btn[aria-pressed="true"] {
+  background-color: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--on-accent);
+}
+
+.tweaks-badge-btn.is-locked {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 @media (max-width: 960px) {

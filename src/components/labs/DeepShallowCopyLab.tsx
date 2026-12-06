@@ -2,6 +2,7 @@ import { useLabMotion } from './LabMotion';
 import { SegmentedTabs } from '../common/SegmentedTabs';
 import { useEffect, useState } from 'react';
 import { Play, Pause, SkipBack, SkipForward, RotateCcw, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { playSound } from '../../utils/sound';
 
 type CopyMode = 'shallow' | 'deep';
 
@@ -48,6 +49,10 @@ export function DeepShallowCopyLab() {
   const obj2Freed = step >= 3;
   const obj1Crashed = isShallow && step === 4;
   const obj1SafeFreed = !isShallow && step === 4;
+
+  useEffect(() => {
+    if (obj1Crashed) playSound('crash');
+  }, [obj1Crashed]);
 
   const motion = useLabMotion(`${mode}:${step}`, mode === 'shallow' && step === 4);
 

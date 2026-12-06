@@ -28,18 +28,23 @@ export interface StudyStoreContextValue {
   toggleRoadmapDay(day: number): void;
   recordChoiceAnswer(
     question: ChoiceQuestion,
-    selectedIndex: number
+    selectedIndex: number,
+    options?: { silent?: boolean }
   ): { correct: boolean; status: QuestionMasteryStatus };
   saveCodingDraft(questionId: string, draft: string): void;
   recordCodingEvaluation(
     question: CodingQuestion,
     checkedRubricIds: string[],
     overrideStatus?: Exclude<QuestionMasteryStatus, 'unseen'>,
-    options?: { countAttempt?: boolean }
+    options?: { countAttempt?: boolean; silent?: boolean }
   ): RubricScoreResult;
   setQuestionStatus(questionId: string, status: QuestionMasteryStatus): void;
   resetQuestionAttempt(questionId: string): void;
-  setMistakeBook(questionId: string, included: boolean): void;
+  setMistakeBook(
+    questionId: string,
+    included: boolean,
+    options?: { silent?: boolean }
+  ): void;
   recordMockExamAttempt(
     attempt: Omit<MockExamAttempt, 'id' | 'submittedAt'>
   ): MockExamAttempt;

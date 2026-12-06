@@ -254,3 +254,36 @@
 - 系统 `prefers-reduced-motion: reduce` 或 `Tweaks -> 动效 关` 时直接跳过开屏（0 阻塞、0 `rAF`）。
 - **Codex 允许修改/新增**：`src/utils/bootSplash.ts`、`src/components/layout/BootSplash.tsx`、`src/styles/bootSplash.css`、`src/styles/app.css`、`src/main.tsx`、`src/App.tsx`、`src/components/pets/PixelPetStage.tsx`、`src/pets/physics.ts`、`src/components/home/HeroParticleCanvas.tsx`、`src/components/home/PinyinHeading.tsx`、`tests/bootSplash.test.ts`、`tests/pixelPets.test.ts`（保留现有 `src/pages/HomePage.tsx` 标题改动不回退）。
 - **禁止修改**：`GEMINI.md`、`AGENTS.md`、`src/data/*`。
+
+---
+
+## 10. 桌宠备考伴侣联动与纯 Web Audio 清透微音效
+
+> 已获用户回复「确认开工」拍板执行：将像素桌宠升级为具备情绪、徽章与作息彩蛋的备考伴侣，并接入默认静音、纯代码合成的 Claude 风格清透微音效及顶栏居中改版。
+
+### 1. 桌宠情景联动、成长小徽章与深夜彩蛋
+- **刷题即时情绪联动**：
+  - 连续答对 **3 题**（3 的倍数）或消灭一道错题（错题重做答对、大题自评达掌握或移出错题本）时，桌宠原地欢呼并上浮物种专属像素气泡（`crab: return 0;`、`cat: ++mastery;`、`dragon: 0 leaks!`、`whale: 吃白饭 +1`）；
+  - 答错题时，桌宠轻微左右晃头（约 `420ms`）并冒出 `nullptr?` 气泡；短时间连续作答仅平滑替换最新气泡，绝不叠屏或遮挡点击（`pointer-events: none` + 贴边自适应对齐）。
+- **知识点「成长小徽章」（通关章节解锁，可随时佩戴/卸下）**：
+  - 通关第 1 章全部小节 → 解锁 **`*p` 指针小标**（`pointer`）；
+  - 通关第 8 章全部小节 → 解锁 **`vptr` 小皇冠**（`vptr`）；
+  - 通关第 10 章全部小节 → 解锁 **`mutex` 小锁**（`mutex`）；
+  - 在 `Tweaks` 面板「桌宠」行下方增加「徽章」切换行，未解锁时置灰锁定并悬停提示解锁条件，已解锁状态与选用徽章随 `TweaksState.petBadge` 持久化。
+- **深夜彩蛋（本地时间 `22:00 – 05:00`）**：
+  - 夜间打开网页时桌宠自动戴上像素小睡帽（未戴 `vptr` 皇冠时），静止约 `4.5s` 后进入打盹 `zZ` 帧；每次标签页会话首次落位自动轻浮 `sleep(8h); // 明天再战`（约 `2.8s` 消散）。
+- **严格零退化约束**：保持 `prefers-reduced-motion: reduce` 与 `Tweaks -> 动效 关` 以及静置空闲态 **0 `rAF`** 约束。
+
+### 2. 纯 Web Audio 清透微音效、顶栏静音铃铛与首行居中
+- **纯 Web Audio 合成引擎（`src/utils/sound.ts`）**：
+  - 零外部音频资源，全代码合成温润正弦/轻泛音经低通柔化与软包络输出，默认关闭（`TweaksState.sound = 'off'`）；
+  - 内置防吵冷却节流（`60–90ms`），不给悬停和滚动配音，仅覆盖：开启试听叮声 `enable`、导航/实验切换 `nav`、勾选/打卡/补全过关 `check`、答对 `correct`、连对3题/消错 `streak`、答错 `error`、浅拷贝崩溃 `crash`、开屏步进 `bootStep` 与落地收尾 `bootReturn`；
+  - 浏览器无 `AudioContext` 或处于自动播放锁定态时静默降级、零报错。
+- **顶栏居中与等大正圆静音铃铛**：
+  - 在「主题黑白切换（月亮/太阳）」旁紧邻放置等大等距的正圆静音铃铛按钮（桌面 `34×34px`、小屏 `32×32px`，`BellOff` / `Bell`），与 `Tweaks` 面板新增的「声音 关 / 开」双向同步；
+  - 桌面端（`>= 901px`）`.topbar-inner` 整体水平居中（左右留白对称，中屏 `901–1220px` 自动精简次级文字，全视口 `320px–1440px` 无换行错位与横向溢出）。
+
+### 3. 目录与验收标准
+- **新增/修改范围**：`docs/PLAN.md`、`src/styles/tokens.css`、`src/styles/app.css`、`src/styles/pets.css`、`src/types/store.ts`、`src/utils/tweaks.ts`、`src/utils/sound.ts`、`src/utils/petCompanion.ts`、`src/pets/sprites.ts`、`src/pets/stage.ts`、`src/components/pets/PixelPetStage.tsx`、`src/components/layout/TopNav.tsx`、`src/components/layout/TweaksPanel.tsx`、`src/components/layout/BootSplash.tsx`、`src/components/labs/DeepShallowCopyLab.tsx`、`src/store/StudyStoreContext.tsx`、`src/pages/LabsHubPage.tsx`、`src/pages/MockExamPage.tsx`、`src/App.tsx`、`tests/pixelPets.test.ts`、`tests/sound.test.ts`、`tests/petCompanion.test.ts`。
+- **禁止修改**：`GEMINI.md`、`AGENTS.md`、`src/data/*`。
+- **验收门禁**：`npm test` 与 `npx tsc --noEmit` 全通过、`src/styles/tokens.css` 外 0 裸 `#hex`、CSS 0 处 `transition: all`、双 base 构建仅静态预载 `vendor`、Chrome 多视口（`1440×900` / `1280×800` / `1024×768` / `390×844` / `320×568`）验证居中/等距/气泡/0 溢出，并通过 Codex 独立审计（≤ 2 轮）。

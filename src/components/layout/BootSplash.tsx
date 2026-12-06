@@ -10,6 +10,7 @@ import {
   type BootGlideFrame, type BootGlideStart, type BootScan, type BootScanPhase,
 } from '../../utils/bootSplash';
 import { prefersReducedMotion, subscribeToMotionPreference } from '../../utils/motion';
+import { playSound } from '../../utils/sound';
 
 const READINESS_TIMEOUT_MS = 2400;
 const TAKEOFF_MS = 135;
@@ -213,6 +214,12 @@ export function BootSplash({ isHome, openingPet, onExiting, onLanded, onComplete
   }, [onComplete]);
 
   useEffect(() => {
+    if (scan.phase === 'scanning') {
+      playSound('bootStep', { stepIndex: scan.currentIdx });
+    }
+  }, [scan.phase, scan.hops, scan.currentIdx]);
+
+  useEffect(() => {
     if (scan.phase === 'exiting') return;
     const effectiveReady = readiness.page || timedOut;
     const delay = getBootStepDelayMs(scan, effectiveReady, targetIdx);
@@ -313,6 +320,7 @@ export function BootSplash({ isHome, openingPet, onExiting, onLanded, onComplete
       window.cancelAnimationFrame(frame);
       window.clearTimeout(flightTimeout);
       beginCurtainFade();
+      playSound('bootReturn');
       if (!dock) {
         onLanded(openingPet);
         onComplete();

@@ -27,7 +27,8 @@ import {
   getNavDirection, NavDirectionProvider, type NavDirectionState, type TopNavPath,
 } from './utils/navDirection';
 import { usePointerMicroEffects } from './utils/pointerEffects';
-import { applyTweaks, loadTweaks } from './utils/tweaks';
+import { playSound } from './utils/sound';
+import { applyTweaks, loadTweaks, TWEAKS_EVENT, type TweaksState } from './utils/tweaks';
 
 function createTabRoute(load: () => Promise<ComponentType>, prefetch?: () => Promise<unknown>) {
   const { Component: Page, preload, isReady } = createLoadableComponent(load);
@@ -285,6 +286,25 @@ function AppShell() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const [soundEnabled, setSoundEnabled] = useState(() => loadTweaks().sound === 'on');
+  useEffect(() => {
+    const onTweaksChange = (event: Event) => {
+      const detail = (event as CustomEvent<TweaksState>).detail;
+      if (detail) setSoundEnabled(detail.sound === 'on');
+    };
+    window.addEventListener(TWEAKS_EVENT, onTweaksChange);
+    return () => window.removeEventListener(TWEAKS_EVENT, onTweaksChange);
+  }, []);
+
+  const handleToggleSound = useCallback(() => {
+    const current = loadTweaks();
+    const nextSound = current.sound === 'on' ? 'off' : 'on';
+    applyTweaks({ ...current, sound: nextSound });
+    if (nextSound === 'on') {
+      playSound('enable', { force: true });
+    }
+  }, []);
+
   const handlePrefetchTab = useCallback((to: TopNavPath) => {
     void TAB_ROUTES[to].prefetch().catch(() => undefined);
   }, []);
@@ -294,12 +314,15 @@ function AppShell() {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
         return;
       }
+      if (to !== location.pathname) {
+        playSound('nav');
+      }
       const target = TAB_ROUTES[to];
       if (!target.isReady()) {
         void target.preload().catch(() => undefined);
       }
     },
-    []
+    [location.pathname]
   );
 
   const mistakeCount = useMemo(() => countCurrentMistakes(state.questionRecords), [state.questionRecords]);
@@ -311,10 +334,12 @@ function AppShell() {
         <TopNav
           theme={state.theme}
           closedBookMode={state.closedBookMode}
+          soundEnabled={soundEnabled}
           syncStatus={syncStatus}
           mistakeCount={mistakeCount}
           onToggleTheme={toggleTheme}
           onToggleClosedBook={toggleClosedBookMode}
+          onToggleSound={handleToggleSound}
           onOpenSearch={openSearch}
           onOpenSync={openSync}
           onPrefetchSearch={prefetchSearch}
@@ -394,8 +419,16 @@ function AppShell() {
           </ChunkErrorBoundary>
         )}
 
-        <TweaksPanel theme={state.theme} onSetTheme={setTheme} />
-        <PixelPetStage routeKey={location.key} suspended={bootActive} />
+        <TweaksPanel
+          theme={state.theme}
+          onSetTheme={setTheme}
+          completedSectionIds={state.completedSectionIds}
+        />
+        <PixelPetStage
+          routeKey={location.key}
+          suspended={bootActive}
+          completedSectionIds={state.completedSectionIds}
+        />
       </div>
       {openingPet && (
         <BootSplash

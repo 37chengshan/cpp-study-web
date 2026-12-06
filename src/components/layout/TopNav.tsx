@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'r
 import { useSegmentIndicator } from '../common/SegmentedTabs';
 import { NavLink } from 'react-router-dom';
 import {
+  Bell,
+  BellOff,
   BookOpen,
   Cloud,
   CloudOff,
@@ -17,10 +19,12 @@ import type { TopNavPath } from '../../utils/navDirection';
 interface TopNavProps {
   theme: ThemeMode;
   closedBookMode: boolean;
+  soundEnabled?: boolean;
   syncStatus: CloudSyncStatus;
   mistakeCount: number;
   onToggleTheme: () => void;
   onToggleClosedBook: () => void;
+  onToggleSound?: () => void;
   onOpenSearch: () => void;
   onOpenSync: () => void;
   onPrefetchSearch?: () => void;
@@ -32,10 +36,12 @@ interface TopNavProps {
 export function TopNav({
   theme,
   closedBookMode,
+  soundEnabled = false,
   syncStatus,
   mistakeCount,
   onToggleTheme,
   onToggleClosedBook,
+  onToggleSound,
   onOpenSearch,
   onOpenSync,
   onPrefetchSearch,
@@ -170,12 +176,23 @@ export function TopNav({
 
           <button
             type="button"
-            className="icon-pill-btn"
+            className={`icon-pill-btn icon-circle-btn ${soundEnabled ? 'is-active' : ''}`}
+            onClick={onToggleSound}
+            aria-pressed={soundEnabled}
+            aria-label={soundEnabled ? '关闭微音效（静音）' : '开启微音效'}
+            title={soundEnabled ? '点击静音微音效' : '点击开启清透微音效'}
+          >
+            {soundEnabled ? <Bell size={15} /> : <BellOff size={15} />}
+          </button>
+
+          <button
+            type="button"
+            className="icon-pill-btn icon-circle-btn"
             onClick={onToggleTheme}
             aria-label={theme === 'dark' ? '切换浅色纸感模式' : '切换夜间护眼模式'}
             title={theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
           >
-            {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+            {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
           </button>
         </div>
       </div>

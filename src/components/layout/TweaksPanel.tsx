@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { SlidersHorizontal, X } from 'lucide-react';
+import { Lock, SlidersHorizontal, X } from 'lucide-react';
 import { PET_LABELS } from '../../pets/sprites';
 import type { ThemeMode } from '../../types';
+import {
+  getUnlockedPetBadges,
+  PET_BADGE_META,
+  resolveEffectivePetBadge,
+} from '../../utils/petCompanion';
+import { playSound } from '../../utils/sound';
 import {
   applyTweaks,
   loadTweaks,
@@ -17,6 +23,7 @@ import { PetMiniIcon } from '../pets/PetMiniIcon';
 interface TweaksPanelProps {
   theme: ThemeMode;
   onSetTheme: (theme: ThemeMode) => void;
+  completedSectionIds?: readonly string[];
 }
 
 const ACCENT_OPTIONS: Array<{ id: AccentId; label: string; className: string }> = [
@@ -27,11 +34,17 @@ const ACCENT_OPTIONS: Array<{ id: AccentId; label: string; className: string }> 
 ];
 const PET_OPTIONS: PetKind[] = ['off', 'crab', 'cat', 'dragon', 'whale'];
 
-export function TweaksPanel({ theme, onSetTheme }: TweaksPanelProps) {
+export function TweaksPanel({
+  theme,
+  onSetTheme,
+  completedSectionIds = [],
+}: TweaksPanelProps) {
   const [open, setOpen] = useState(false);
   const [tweaks, setTweaks] = useState(loadTweaks);
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const unlockedBadges = getUnlockedPetBadges(completedSectionIds);
+  const effectiveBadge = resolveEffectivePetBadge(tweaks.petBadge, unlockedBadges);
 
   useLayoutEffect(() => {
     const onTweaks = (event: Event) => setTweaks((event as CustomEvent<TweaksState>).detail);
@@ -173,6 +186,31 @@ export function TweaksPanel({ theme, onSetTheme }: TweaksPanelProps) {
         </div>
 
         <div className="tweaks-row">
+          <span className="tweaks-label">声音</span>
+          <div className="tweaks-seg" role="group" aria-label="微音效开关">
+            <button
+              type="button"
+              className="tweaks-seg-btn"
+              aria-pressed={tweaks.sound === 'off'}
+              onClick={() => updateTweaks({ sound: 'off' })}
+            >
+              关
+            </button>
+            <button
+              type="button"
+              className="tweaks-seg-btn"
+              aria-pressed={tweaks.sound === 'on'}
+              onClick={() => {
+                updateTweaks({ sound: 'on' });
+                playSound('enable');
+              }}
+            >
+              开
+            </button>
+          </div>
+        </div>
+
+        <div className="tweaks-row">
           <span className="tweaks-label">粒子</span>
           <div className="tweaks-seg" role="group" aria-label="首页粒子密度">
             {(
@@ -211,6 +249,44 @@ export function TweaksPanel({ theme, onSetTheme }: TweaksPanelProps) {
                 {kind === 'off' ? <X size={12} strokeWidth={1.5} aria-hidden="true" /> : <PetMiniIcon kind={kind} />}
               </button>
             ))}
+          </div>
+        </div>
+
+        <div className="tweaks-row">
+          <span className="tweaks-label">徽章</span>
+          <div className="tweaks-badges" role="group" aria-label="桌宠成长徽章">
+            <button
+              type="button"
+              className="tweaks-badge-btn"
+              aria-pressed={effectiveBadge === 'none'}
+              onClick={() => {
+                updateTweaks({ petBadge: 'none' });
+                playSound('check');
+              }}
+            >
+              无
+            </button>
+            {PET_BADGE_META.map((badge) => {
+              const isUnlocked = unlockedBadges.has(badge.id);
+              return (
+                <button
+                  key={badge.id}
+                  type="button"
+                  className={`tweaks-badge-btn ${isUnlocked ? '' : 'is-locked'}`}
+                  disabled={!isUnlocked}
+                  title={isUnlocked ? badge.label : badge.unlockHint}
+                  aria-label={isUnlocked ? `${badge.label}徽章` : `${badge.label}（${badge.unlockHint}）`}
+                  aria-pressed={effectiveBadge === badge.id}
+                  onClick={() => {
+                    updateTweaks({ petBadge: badge.id });
+                    playSound('check');
+                  }}
+                >
+                  {!isUnlocked && <Lock size={10} strokeWidth={1.7} aria-hidden="true" />}
+                  <span>{badge.shortLabel}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>

@@ -3,10 +3,15 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TweaksPanel } from '../src/components/layout/TweaksPanel';
 import { PixelPetStage } from '../src/components/pets/PixelPetStage';
+import { CHAPTER_CATALOG } from '../src/data/chapterCatalog';
 import {
   findSweptLandingLedge, resolveTweaksToggleTransition, scanVisibleLedges, shouldDetachDocHost, stepPatrol,
   TWEAKS_DRAWER, TWEAKS_TRIGGER, VIEWPORT_BOTTOM, type LedgeRect,
 } from '../src/pets/physics';
+import { readPetPalette, renderPetFrame } from '../src/pets/sprites';
+import {
+  emitPetReaction, NIGHT_GREET_STORAGE_KEY, PET_MISTAKE_TEXT, PET_NIGHT_TEXT,
+} from '../src/utils/petCompanion';
 import { applyTweaks, DEFAULT_TWEAKS, loadTweaks, parseTweaks, TWEAKS_EVENT, TWEAKS_STORAGE_KEY } from '../src/utils/tweaks';
 
 vi.hoisted(() => {
@@ -29,10 +34,14 @@ describe('desk pet preference', () => {
 
   it('starts with a crab and migrates older or invalid pet settings', () => {
     expect(DEFAULT_TWEAKS.pet).toBe('crab');
+    expect(DEFAULT_TWEAKS.sound).toBe('off');
+    expect(DEFAULT_TWEAKS.petBadge).toBe('none');
     expect(parseTweaks(null)).toEqual(DEFAULT_TWEAKS);
     expect(parseTweaks({ accent: 'pine', motion: 'off', density: '1.4' })).toEqual({
-      accent: 'pine', motion: 'off', density: 1.4, pet: 'crab',
+      accent: 'pine', motion: 'off', density: 1.4, pet: 'crab', sound: 'off', petBadge: 'none',
     });
+    expect(parseTweaks({ sound: 'on', petBadge: 'vptr' })).toMatchObject({ sound: 'on', petBadge: 'vptr' });
+    expect(parseTweaks({ sound: 'loud', petBadge: 'invalid' })).toMatchObject({ sound: 'off', petBadge: 'none' });
     expect(parseTweaks({ pet: ['dragon'] }).pet).toBe('crab');
     expect(parseTweaks({ pet: 'rabbit' }).pet).toBe('crab');
     for (const pet of ['off', 'crab', 'cat', 'dragon', 'whale']) {
@@ -176,10 +185,10 @@ describe('shared pixel pet stage', () => {
   const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
   const entitySelector = '[data-pixel-pet-entity="true"]';
 
-  function render(routeKey: string) {
+  function render(routeKey: string, completedSectionIds: readonly string[] = []) {
     act(() => root.render([
-      createElement(TweaksPanel, { key: 'tweaks', theme: 'light', onSetTheme: vi.fn() }),
-      createElement(PixelPetStage, { key: 'pet', routeKey }),
+      createElement(TweaksPanel, { key: 'tweaks', theme: 'light', onSetTheme: vi.fn(), completedSectionIds }),
+      createElement(PixelPetStage, { key: 'pet', routeKey, completedSectionIds }),
     ]));
   }
 
@@ -324,5 +333,86 @@ describe('shared pixel pet stage', () => {
     expect(cancel).toHaveBeenCalledWith(hopFrame);
     expect(raf).toHaveBeenCalledOnce();
     expect(container.querySelector(entitySelector)).toBeNull();
+  });
+
+  it('syncs Tweaks sound & badge unlocks and shows non-stacking pet bubbles with zero rAF in reduced motion', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 6, 23, 15, 0));
+    vi.stubGlobal('innerWidth', 600);
+    sessionStorage.removeItem(NIGHT_GREET_STORAGE_KEY);
+    const raf = vi.spyOn(window, 'requestAnimationFrame');
+
+    const ch01Sections = CHAPTER_CATALOG.find((c) => c.id === 'ch01')!.sections.map((s) => s.id);
+    render('home', ch01Sections);
+
+    const pet = container.querySelector<HTMLElement>(entitySelector)!;
+    const bubble = pet.querySelector<HTMLElement>('.pet-bubble')!;
+    expect(bubble.hidden).toBe(false);
+    expect(bubble.dataset.mood).toBe('night');
+    expect(bubble.textContent).toBe(PET_NIGHT_TEXT);
+    expect(pet.dataset.bubbleAlign).toBe('right');
+
+    click('.tweaks-trigger');
+    const soundOnBtn = container.querySelector<HTMLButtonElement>('[aria-label="微音效开关"] button:nth-child(2)')!;
+    act(() => soundOnBtn.click());
+    expect(loadTweaks().sound).toBe('on');
+
+    const ptrBadgeBtn = container.querySelector<HTMLButtonElement>('[aria-label="桌宠成长徽章"] button:nth-child(2)')!;
+    const vptrBadgeBtn = container.querySelector<HTMLButtonElement>('[aria-label="桌宠成长徽章"] button:nth-child(3)')!;
+    expect(ptrBadgeBtn.disabled).toBe(false);
+    expect(vptrBadgeBtn.disabled).toBe(true);
+
+    act(() => ptrBadgeBtn.click());
+    expect(loadTweaks().petBadge).toBe('pointer');
+    expect(pet.getAttribute('data-pet-badge')).toBe('pointer');
+
+    act(() => {
+      emitPetReaction({ mood: 'cheer', text: 'return 0;', durationMs: 1200 });
+      emitPetReaction({ mood: 'mistake', text: PET_MISTAKE_TEXT, durationMs: 1200 });
+    });
+    expect(pet.querySelectorAll('.pet-bubble')).toHaveLength(1);
+    expect(bubble.dataset.mood).toBe('mistake');
+    expect(bubble.textContent).toBe(PET_MISTAKE_TEXT);
+
+    act(() => { vi.advanceTimersByTime(1300); });
+    expect(bubble.hidden).toBe(true);
+    expect(raf).not.toHaveBeenCalled();
+
+    vi.useRealTimers();
+    sessionStorage.removeItem(NIGHT_GREET_STORAGE_KEY);
+  });
+
+  it('keeps sleep cap visible when cat loafs without vptr crown and omits it when vptr crown is active', () => {
+    const drawWithState = (badge: 'none' | 'vptr') => {
+      const fills: string[] = [];
+      const ctx = {
+        canvas: { width: 72, height: 57 },
+        imageSmoothingEnabled: true,
+        fillStyle: '',
+        clearRect: vi.fn(),
+        fillRect: vi.fn(() => {
+          fills.push(String(ctx.fillStyle));
+        }),
+      } as unknown as CanvasRenderingContext2D;
+      const palette = readPetPalette(document, 'cat');
+      renderPetFrame(ctx, 'cat', palette, {
+        pose: 'loaf',
+        tick: 0,
+        dir: 1,
+        sleepCap: true,
+        sleeping: true,
+        badge,
+      });
+      return { fills, palette };
+    };
+
+    const withCap = drawWithState('none');
+    expect(withCap.fills).toContain(withCap.palette.c);
+    expect(withCap.fills).toContain(withCap.palette.w);
+
+    const withVptr = drawWithState('vptr');
+    expect(withVptr.fills).not.toContain(withVptr.palette.c);
+    expect(withVptr.fills).not.toContain(withVptr.palette.w);
+    expect(withVptr.fills).toContain(withVptr.palette.g);
   });
 });

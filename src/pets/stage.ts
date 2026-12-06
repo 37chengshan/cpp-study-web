@@ -1,5 +1,9 @@
 import { prefersReducedMotion, subscribeToMotionPreference } from '../utils/motion';
-import { TWEAKS_OPEN_EVENT } from '../utils/tweaks';
+import {
+  isLateNightHour, NIGHT_GREET_STORAGE_KEY, PET_NIGHT_TEXT, PET_REACTION_EVENT,
+  type PetReactionDetail, type PetReactionMood,
+} from '../utils/petCompanion';
+import { TWEAKS_OPEN_EVENT, type PetBadgeId } from '../utils/tweaks';
 import {
   canPatrol, clamp, clampToLedge, findSweptLandingLedge, getVisibleRect, measureLedge,
   PET_BODY_HEIGHT, resolveTweaksToggleTransition, scanVisibleLedges, stepPatrol,
@@ -26,20 +30,31 @@ const HOP_DURATION = 270;
 const DROP_SNAP_DISTANCE = 20;
 const DROP_SNAP_DURATION = 110;
 const ACTION_DURATION = 1100;
+const SHAKE_DURATION = 420;
+const SLEEP_DELAY = 4500;
 const LOAF_DELAY = 7400;
 const POSE_MS = 120;
 const FRAME_MS = 1000 / 60;
+
+export interface PetStageOptions {
+  bubbleEl?: HTMLSpanElement | null;
+  initialBadge?: PetBadgeId;
+}
 
 export function createPetStage(
   entity: HTMLButtonElement,
   canvas: HTMLCanvasElement,
   kind: ActivePetKind,
+  options?: PetStageOptions,
 ) {
   const doc = entity.ownerDocument;
   const win = doc.defaultView!;
   const ctx = canvas.getContext('2d');
+  const bubbleEl = options?.bubbleEl ?? null;
   const point = { x: 0, y: 0 };
   let palette = readPetPalette(doc, kind);
+  let badge: PetBadgeId = options?.initialBadge ?? 'none';
+  let lateNight = isLateNightHour();
   let reduced = prefersReducedMotion();
   let ledges: ScannedLedge[] = [];
   let topbar: Bounds | null = null;
@@ -52,11 +67,14 @@ export function createPetStage(
   let tilt = 0;
   let dragSpeed = 0;
   let actionStart = -Infinity;
+  let shakeStart = -Infinity;
   let restStart = win.performance.now();
   let patrolStart = Infinity;
   let patrolUntil = 0;
   let frame: number | null = null;
   let timer: number | null = null;
+  let bubbleTimer: number | null = null;
+  let nightTimer: number | null = null;
   let lastFrame = 0;
   let spriteKey = '';
   let awaitingRoute = false;
@@ -248,14 +266,58 @@ export function createPetStage(
     }
   }
 
+  function updateBubbleAlign() {
+    if (point.x > win.innerWidth - 150) entity.dataset.bubbleAlign = 'right';
+    else if (point.x < 150) entity.dataset.bubbleAlign = 'left';
+    else entity.dataset.bubbleAlign = 'center';
+  }
+
+  function clearBubble() {
+    if (bubbleTimer !== null) {
+      win.clearTimeout(bubbleTimer);
+      bubbleTimer = null;
+    }
+    if (bubbleEl) {
+      bubbleEl.classList.remove('is-visible');
+      bubbleEl.hidden = true;
+    }
+  }
+
+  function showBubble(text: string, mood: PetReactionMood, durationMs = 1700) {
+    if (!bubbleEl) return;
+    if (bubbleTimer !== null) {
+      win.clearTimeout(bubbleTimer);
+      bubbleTimer = null;
+    }
+    updateBubbleAlign();
+    bubbleEl.dataset.mood = mood;
+    bubbleEl.textContent = text;
+    bubbleEl.hidden = false;
+    bubbleEl.classList.remove('is-visible');
+    if (!reduced) void bubbleEl.offsetWidth;
+    bubbleEl.classList.add('is-visible');
+    bubbleTimer = win.setTimeout(() => {
+      bubbleTimer = null;
+      bubbleEl.classList.remove('is-visible');
+      bubbleEl.hidden = true;
+    }, durationMs);
+  }
+
   function actionActive(now: number) {
     return now - actionStart < ACTION_DURATION;
   }
 
+  function shakeActive(now: number) {
+    return now - shakeStart < SHAKE_DURATION;
+  }
+
   function render(now: number) {
     const acting = !drag && actionActive(now);
-    const walking = !reduced && !drag && !acting && host && canPatrol(host) && now < patrolUntil;
-    const loafing = kind === 'cat' && host && now - restStart >= LOAF_DELAY;
+    const shaking = !drag && !acting && shakeActive(now);
+    const walking = !reduced && !drag && !acting && !shaking && host && canPatrol(host) && now < patrolUntil;
+    const loafing = kind === 'cat' && host && !acting && !shaking && !walking && now - restStart >= LOAF_DELAY;
+    const sleeping = lateNight && Boolean(host) && !drag && !acting && !shaking && !walking && now - restStart >= SLEEP_DELAY;
+    const sleepCap = lateNight && badge !== 'vptr';
     let pose: SpritePose['pose'] = 'idle';
     if (drag?.moved) pose = 'drag';
     else if (acting) pose = 'action';
@@ -263,14 +325,18 @@ export function createPetStage(
     else if (loafing) pose = 'loaf';
 
     const hop = acting && host && !reduced ? 4 * Math.abs(Math.sin((now - actionStart) * Math.PI / 350)) : 0;
-    entity.style.transform = `translate3d(${Math.round(point.x)}px, ${Math.round(point.y - hop)}px, 0) rotate(${tilt}deg)`;
+    const shakeTilt = shaking && !reduced ? Math.sin(((now - shakeStart) / SHAKE_DURATION) * Math.PI * 4) * 7 : 0;
+    const displayTilt = drag?.moved ? tilt : shakeTilt;
+    entity.style.transform = `translate3d(${Math.round(point.x)}px, ${Math.round(point.y - hop)}px, 0) rotate(${displayTilt.toFixed(2).replace(/\.?0+$/, '')}deg)`;
+    if (bubbleEl && !bubbleEl.hidden) updateBubbleAlign();
     const tick = reduced ? 0 : Math.floor((acting ? now - actionStart : now) / POSE_MS);
     const noShadow = Boolean(drag?.moved || flight);
-    const key = `${kind}:${pose}:${bearing}:${noShadow}:${pose === 'loaf' ? 0 : tick}`;
+    const key = `${kind}:${pose}:${bearing}:${noShadow}:${badge}:${sleepCap}:${sleeping}:${pose === 'loaf' && !sleeping ? 0 : tick}`;
     if (ctx && spriteKey !== key) {
       spriteKey = key;
       renderPetFrame(ctx, kind, palette, {
         pose, tick, dir: bearing, noShadow,
+        badge, sleepCap, sleeping,
         blink: !reduced && tick % 32 === 0,
         breath: !reduced && tick % 14 >= 7,
         earTwitch: !reduced && tick % 23 === 0,
@@ -289,10 +355,12 @@ export function createPetStage(
     if (doc.hidden || frame !== null || timer !== null) return;
     if (reduced) {
       if (actionActive(now)) timer = win.setTimeout(tick, actionStart + ACTION_DURATION - now);
+      else if (shakeActive(now)) timer = win.setTimeout(tick, shakeStart + SHAKE_DURATION - now);
+      else if (lateNight && host && now - restStart < SLEEP_DELAY) timer = win.setTimeout(tick, restStart + SLEEP_DELAY - now);
       else if (kind === 'cat' && host && now - restStart < LOAF_DELAY) timer = win.setTimeout(tick, restStart + LOAF_DELAY - now);
       return;
     }
-    if (flight || (!drag && (actionActive(now) || now < patrolUntil))) {
+    if (flight || (!drag && (actionActive(now) || shakeActive(now) || now < patrolUntil))) {
       frame = win.requestAnimationFrame(update);
     } else {
       lastFrame = 0;
@@ -342,10 +410,37 @@ export function createPetStage(
     wake();
   }
 
-  function startAction() {
+  function startAction(fromClick = false) {
     if (drag) return;
+    shakeStart = -Infinity;
     actionStart = restStart = win.performance.now();
+    if (fromClick && lateNight && (!bubbleEl || bubbleEl.hidden || bubbleEl.dataset.mood === 'night')) {
+      showBubble(PET_NIGHT_TEXT, 'night', 2800);
+    }
     wake();
+  }
+
+  function onReaction(event: Event) {
+    const detail = (event as CustomEvent<PetReactionDetail>).detail;
+    if (!detail) return;
+    const now = win.performance.now();
+    if (detail.mood === 'cheer') {
+      if (!drag) {
+        shakeStart = -Infinity;
+        actionStart = restStart = now;
+        wake();
+      }
+      showBubble(detail.text, 'cheer', detail.durationMs ?? 1750);
+    } else if (detail.mood === 'mistake') {
+      if (!drag) {
+        actionStart = -Infinity;
+        shakeStart = restStart = now;
+        wake();
+      }
+      showBubble(detail.text, 'mistake', detail.durationMs ?? 1550);
+    } else if (detail.mood === 'night') {
+      showBubble(detail.text, 'night', detail.durationMs ?? 2800);
+    }
   }
 
   function onPointerDown(event: PointerEvent) {
@@ -409,11 +504,11 @@ export function createPetStage(
       else if (reduced || target.ledge.top === point.y) land(target, now);
       else flight = { type: 'lift', target, from: { ...point }, start: now, duration: DROP_SNAP_DURATION, arc: 0 };
       wake();
-    } else if (event.type === 'pointerup') startAction();
+    } else if (event.type === 'pointerup') startAction(true);
   }
 
   function onClick(event: MouseEvent) {
-    if (event.detail === 0) startAction();
+    if (event.detail === 0) startAction(true);
   }
 
   const unsubscribeMotion = subscribeToMotionPreference(onMotionChange);
@@ -431,14 +526,32 @@ export function createPetStage(
   win.addEventListener('pointerup', finishPointer, true);
   win.addEventListener('pointercancel', finishPointer, true);
   win.addEventListener(TWEAKS_OPEN_EVENT, onDrawerChange);
+  win.addEventListener(PET_REACTION_EVENT, onReaction);
   win.addEventListener('resize', onResize);
   win.visualViewport?.addEventListener('resize', onResize);
   win.addEventListener('scroll', onScroll, { capture: true, passive: true });
   doc.addEventListener('visibilitychange', wake);
+  nightTimer = win.setInterval(() => {
+    const nextLate = isLateNightHour();
+    if (nextLate !== lateNight) {
+      lateNight = nextLate;
+      render(win.performance.now());
+    }
+  }, 60_000);
 
   refreshRoute();
   landAtDock(win.performance.now());
   wake();
+  if (lateNight) {
+    try {
+      if (!win.sessionStorage?.getItem(NIGHT_GREET_STORAGE_KEY)) {
+        win.sessionStorage?.setItem(NIGHT_GREET_STORAGE_KEY, '1');
+        showBubble(PET_NIGHT_TEXT, 'night', 2800);
+      }
+    } catch {
+      showBubble(PET_NIGHT_TEXT, 'night', 2800);
+    }
+  }
 
   return {
     refreshRoute,
@@ -449,8 +562,19 @@ export function createPetStage(
       restStart = win.performance.now();
       wake();
     },
+    setBadge(next: PetBadgeId) {
+      if (badge === next) return;
+      badge = next;
+      spriteKey = '';
+      render(win.performance.now());
+    },
     destroy() {
       cancelSchedule();
+      clearBubble();
+      if (nightTimer !== null) {
+        win.clearInterval(nightTimer);
+        nightTimer = null;
+      }
       unsubscribeMotion();
       themeObserver.disconnect();
       hostResize?.disconnect();
@@ -462,6 +586,7 @@ export function createPetStage(
       win.removeEventListener('pointerup', finishPointer, true);
       win.removeEventListener('pointercancel', finishPointer, true);
       win.removeEventListener(TWEAKS_OPEN_EVENT, onDrawerChange);
+      win.removeEventListener(PET_REACTION_EVENT, onReaction);
       win.removeEventListener('resize', onResize);
       win.visualViewport?.removeEventListener('resize', onResize);
       win.removeEventListener('scroll', onScroll, true);
