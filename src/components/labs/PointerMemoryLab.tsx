@@ -1,10 +1,31 @@
-import { LabFlight, LabMorphLink, useLabMotion } from './LabMotion';
+import { LabArrowMarker, LabFlight, LabMorphLink, useLabMotion } from './LabMotion';
 import { SegmentedTabs } from '../common/SegmentedTabs';
 import { useState } from 'react';
 import { RotateCcw, ArrowRight, ShieldAlert, CheckCircle2, Trash2 } from 'lucide-react';
 
 type PointerMode = 'basic' | 'const' | 'heap';
 type ConstKind = 'ptr-to-const' | 'const-ptr' | 'const-ptr-to-const';
+const POINTER_MODES = [
+  ['basic', '1. 指针与二级指针 (**q)'],
+  ['const', '2. const 权限防线（例 1-13）'],
+  ['heap', '3. new[] / delete[] 堆区泄漏对比'],
+] as const;
+const POINTER_ADDRESSES = { a: '0x66FDF4', b: '0x66FDF0' };
+
+const HEAP_LABELS = {
+  safe: [
+    '初始状态：int* p = nullptr; 堆区尚未申请任何动态数组。',
+    'Step 1：p = new int[4]{100, 101, 102, 103}; 堆区分配 16 字节，首地址 0x2000 交给 p 保管。',
+    'Step 2：另立游标 int* t = p; 向后遍历 t++，p 始终钉在堆块首地址 0x2000 不动。',
+    'Step 3：delete[] p; 按首地址 0x2000 完整归还堆块，随后 p = nullptr; 杜绝野指针。',
+  ],
+  leak: [
+    '初始状态：int* p = nullptr; 堆区尚未申请任何动态数组。',
+    'Step 1：p = new int[4]{100, 101, 102, 103}; p 保管堆区首地址 0x2000。',
+    'Step 2（陷阱）：直接在循环写 p++ 遍历！结束循环后 p 滑到了越界尾地址 0x2010！',
+    'Step 3（崩溃/泄漏）：对移位后的 p 执行 delete[] p; 堆管理器找不到 0x2000 记录头直接崩溃，整块 16B 永久泄漏！',
+  ],
+};
 
 export function PointerMemoryLab() {
   const [mode, setMode] = useState<PointerMode>('basic');
@@ -22,7 +43,6 @@ export function PointerMemoryLab() {
   const [constKind, setConstKind] = useState<ConstKind>('ptr-to-const');
   const [constTarget, setConstTarget] = useState<'c' | 'b'>('c');
   const [cVal, setCVal] = useState(13);
-  const [constBVal] = useState(25);
   const [constMsg, setConstMsg] = useState<{ text: string; tone: 'neutral' | 'ok' | 'err' }>({
     text: '切换下方指针类型并尝试执行写入或重指操作，即时验证编译期权限拦截规则（PPT 例 1-13）。',
     tone: 'neutral',
@@ -53,9 +73,22 @@ export function PointerMemoryLab() {
     if (target === pTarget) return;
     setPTarget(target);
     setBasicMsg({
-      text: `p = &${target}; p 现在指向 ${target}（${target === 'a' ? '0x66FDF4' : '0x66FDF0'}）。q 仍指向 p，所以 **q 也读写 ${target}。`,
+      text: `p = &${target}; p 现在指向 ${target}（${POINTER_ADDRESSES[target]}）。q 仍指向 p，所以 **q 也读写 ${target}。`,
       tone: 'ok',
     });
+  };
+
+  const writeThroughPointer = (operation: 'increment' | 'double') => {
+    const targetsA = pTarget === 'a';
+    const double = operation === 'double';
+    const setTargetValue = targetsA ? setAVal : setBVal;
+    const update = (value: number) => double ? value * 2 : value + 10;
+    const next = update(targetsA ? aVal : bVal);
+    setTargetValue(update);
+    const text = double
+      ? `**q *= 2; q->p->${pTarget} 两次解引用把 ${pTarget} 翻倍成 ${next}。`
+      : `*p += 10; 经 p 间接写入 ${POINTER_ADDRESSES[pTarget]}，${pTarget} 变为 ${next}（${targetsA ? 'b' : 'a'} 不变）。`;
+    setBasicMsg({ text, tone: 'ok' });
   };
 
   const handleConstTest = (action: 'write-deref' | 'rebind' | 'write-c') => {
@@ -103,26 +136,12 @@ export function PointerMemoryLab() {
     }
   };
 
-  const heapLabels =
-    heapVariant === 'safe'
-      ? [
-          '初始状态：int* p = nullptr; 堆区尚未申请任何动态数组。',
-          'Step 1：p = new int[4]{100, 101, 102, 103}; 堆区分配 16 字节，首地址 0x2000 交给 p 保管。',
-          'Step 2：另立游标 int* t = p; 向后遍历 t++，p 始终钉在堆块首地址 0x2000 不动。',
-          'Step 3：delete[] p; 按首地址 0x2000 完整归还堆块，随后 p = nullptr; 杜绝野指针。',
-        ]
-      : [
-          '初始状态：int* p = nullptr; 堆区尚未申请任何动态数组。',
-          'Step 1：p = new int[4]{100, 101, 102, 103}; p 保管堆区首地址 0x2000。',
-          'Step 2（陷阱）：直接在循环写 p++ 遍历！结束循环后 p 滑到了越界尾地址 0x2010！',
-          'Step 3（崩溃/泄漏）：对移位后的 p 执行 delete[] p; 堆管理器找不到 0x2000 记录头直接崩溃，整块 16B 永久泄漏！',
-        ];
-
-  const pAddrTarget = pTarget === 'a' ? '0x66FDF4' : '0x66FDF0';
+  const pAddrTarget = POINTER_ADDRESSES[pTarget];
   const pTargetX = 450;
   const pTargetY = pTarget === 'a' ? 76 : 168;
 
   const constAddrLabel = constTarget === 'c' ? '0x66FD10' : '0x66FD08';
+  const pointerRoute = `M 380 120 C 412 120, 415 ${pTargetY}, 445 ${pTargetY}`;
   const constTargetY = constTarget === 'c' ? 76 : 168;
 
   const motion = useLabMotion(`${mode}:${pTarget}:${aVal}:${bVal}:${basicMsg.text}:${constTarget}:${constKind}:${cVal}:${constMsg.text}:${heapStep}:${heapVariant}`, mode === 'basic' ? basicMsg.tone === 'err' : mode === 'const' ? constMsg.tone === 'err' : heapVariant === 'leak' && heapStep === 3);
@@ -141,33 +160,12 @@ export function PointerMemoryLab() {
       </div>
 
       <SegmentedTabs role="tablist" aria-label="指针实验模式切换">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === 'basic'}
-          className={`lab-tab-btn ${mode === 'basic' ? 'is-active' : ''}`}
-          onClick={() => setMode('basic')}
-        >
-          1. 指针与二级指针 (**q)
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === 'const'}
-          className={`lab-tab-btn ${mode === 'const' ? 'is-active' : ''}`}
-          onClick={() => setMode('const')}
-        >
-          2. const 权限防线（例 1-13）
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === 'heap'}
-          className={`lab-tab-btn ${mode === 'heap' ? 'is-active' : ''}`}
-          onClick={() => setMode('heap')}
-        >
-          3. new[] / delete[] 堆区泄漏对比
-        </button>
+        {POINTER_MODES.map(([option, label]) => (
+          <button type="button" role="tab" key={option} aria-selected={mode === option}
+            className={`lab-tab-btn ${mode === option ? 'is-active' : ''}`} onClick={() => setMode(option)}>
+            {label}
+          </button>
+        ))}
       </SegmentedTabs>
 
       {mode === 'basic' && (
@@ -193,30 +191,14 @@ export function PointerMemoryLab() {
               <button
                 type="button"
                 className="lab-ctrl-btn"
-                onClick={() => {
-                  if (pTarget === 'a') {
-                    setAVal((v) => v + 10);
-                    setBasicMsg({ text: `*p += 10; 经 p 间接写入 0x66FDF4，a 变为 ${aVal + 10}（b 不变）。`, tone: 'ok' });
-                  } else {
-                    setBVal((v) => v + 10);
-                    setBasicMsg({ text: `*p += 10; 经 p 间接写入 0x66FDF0，b 变为 ${bVal + 10}（a 不变）。`, tone: 'ok' });
-                  }
-                }}
+                onClick={() => writeThroughPointer('increment')}
               >
                 执行 *p += 10
               </button>
               <button
                 type="button"
                 className="lab-ctrl-btn"
-                onClick={() => {
-                  if (pTarget === 'a') {
-                    setAVal((v) => v * 2);
-                    setBasicMsg({ text: `**q *= 2; q->p->a 两次解引用把 a 翻倍成 ${aVal * 2}。`, tone: 'ok' });
-                  } else {
-                    setBVal((v) => v * 2);
-                    setBasicMsg({ text: `**q *= 2; q->p->b 两次解引用把 b 翻倍成 ${bVal * 2}。`, tone: 'ok' });
-                  }
-                }}
+                onClick={() => writeThroughPointer('double')}
               >
                 执行 **q *= 2
               </button>
@@ -226,12 +208,8 @@ export function PointerMemoryLab() {
           <div className="lab-canvas">
             <svg viewBox="0 0 640 230" className="lab-svg" role="img" aria-label="一级指针与二级指针内存指向图">
               <defs>
-                <marker id="pm-arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                  <path d="M 0 1 L 8 5 L 0 9 z" fill="var(--accent)" />
-                </marker>
-                <marker id="pm-arrow-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                  <path d="M 0 1 L 8 5 L 0 9 z" fill="var(--ink)" />
-                </marker>
+                <LabArrowMarker id="pm-arrow-accent" />
+                <LabArrowMarker id="pm-arrow-ink" fill="var(--ink)" />
               </defs>
 
               {/* q box */}
@@ -278,13 +256,13 @@ export function PointerMemoryLab() {
 
               {/* p -> a or b arrow */}
               <LabMorphLink
-                d={`M 380 120 C 412 120, 415 ${pTargetY}, 445 ${pTargetY}`}
+                d={pointerRoute}
                 fill="none"
                 stroke="var(--accent)"
                 strokeWidth="2.2"
                 markerEnd="url(#pm-arrow-accent)"
               />
-              <LabFlight route={`M 380 120 C 412 120, 415 ${pTargetY}, 445 ${pTargetY}`} animationKey={pTarget}>
+              <LabFlight route={pointerRoute} animationKey={pTarget}>
                 <circle r="4" fill="var(--accent)" />
               </LabFlight>
               <text x="394" y={pTarget === 'a' ? 88 : 162} fontSize="11.5" fontFamily="var(--mono)" fill="var(--accent)">*p</text>
@@ -330,9 +308,7 @@ export function PointerMemoryLab() {
           <div className="lab-canvas">
             <svg viewBox="0 0 640 220" className="lab-svg" role="img" aria-label="const 指针权限封条示意图">
               <defs>
-                <marker id="cm-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                  <path d="M 0 1 L 8 5 L 0 9 z" fill="var(--accent)" />
-                </marker>
+                <LabArrowMarker id="cm-arrow" />
               </defs>
 
               {/* p card */}
@@ -381,7 +357,7 @@ export function PointerMemoryLab() {
                 strokeWidth="1.5"
               />
               <text x="424" y="148" fontSize="12" fontFamily="var(--mono)" fill="var(--muted)">0x66FD08 · const int B</text>
-              <text x="424" y="182" fontSize="22" fontFamily="var(--mono)" fontWeight="500" fill="var(--ink)">{constBVal}</text>
+              <text x="424" y="182" fontSize="22" fontFamily="var(--mono)" fontWeight="500" fill="var(--ink)">25</text>
 
               <path data-lab-link
                 d={`M 242 118 C 310 118, 340 ${constTargetY}, 405 ${constTargetY}`}
@@ -435,9 +411,7 @@ export function PointerMemoryLab() {
           <div className="lab-canvas">
             <svg viewBox="0 0 640 210" className="lab-svg" role="img" aria-label="堆内存分配与释放状态图">
               <defs>
-                <marker id="hp-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                  <path d="M 0 1 L 8 5 L 0 9 z" fill="var(--accent)" />
-                </marker>
+                <LabArrowMarker id="hp-arrow" />
               </defs>
 
               <text x="24" y="34" fontSize="13" fontWeight="500" fill="var(--ink)">栈区指针</text>
@@ -540,7 +514,7 @@ export function PointerMemoryLab() {
             }`}
           >
             {heapStep === 3 && heapVariant === 'leak' && <Trash2 size={15} style={{ verticalAlign: 'text-bottom', marginRight: 6 }} />}
-            {heapLabels[heapStep]}
+            {HEAP_LABELS[heapVariant][heapStep]}
           </div>
         </>
       )}

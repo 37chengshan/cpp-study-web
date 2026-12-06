@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { FIXED_EXAM_TARGET_ISO, getExamCountdown } from '../../engine/progress';
 
-export function ExamCountdown({ compact = false }: { compact?: boolean }) {
+export const ExamCountdown = memo(function ExamCountdown({ compact = false }: { compact?: boolean }) {
   const [countdown, setCountdown] = useState(() => getExamCountdown());
   useEffect(() => {
     if (countdown.expired) return;
@@ -29,4 +29,4 @@ export function ExamCountdown({ compact = false }: { compact?: boolean }) {
       </div>
     </div>
   );
-}
+});

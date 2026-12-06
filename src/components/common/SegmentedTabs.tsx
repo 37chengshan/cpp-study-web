@@ -23,16 +23,17 @@ export function useSegmentIndicator(ref: RefObject<HTMLElement>) {
         return;
       }
       const activatingFromNone = !hadActive;
+      const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = current;
       hadActive = true;
       if (activatingFromNone && group.dataset.segmentReady === 'true') {
         delete group.dataset.segmentReady;
         scheduleReady();
       }
       group.style.setProperty('--segment-opacity', '1');
-      group.style.setProperty('--segment-x', `${current.offsetLeft}px`);
-      group.style.setProperty('--segment-y', `${current.offsetTop}px`);
-      group.style.setProperty('--segment-width', `${current.offsetWidth}px`);
-      group.style.setProperty('--segment-height', `${current.offsetHeight}px`);
+      group.style.setProperty('--segment-x', `${offsetLeft}px`);
+      group.style.setProperty('--segment-y', `${offsetTop}px`);
+      group.style.setProperty('--segment-width', `${offsetWidth}px`);
+      group.style.setProperty('--segment-height', `${offsetHeight}px`);
     };
     const resize = new ResizeObserver(measure);
     const mutation = new MutationObserver(measure);

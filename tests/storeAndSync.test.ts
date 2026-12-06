@@ -1,11 +1,11 @@
-import { act, createElement } from 'react';
+import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHOICE_QUESTIONS, CODING_QUESTIONS } from '../src/data/questions';
 import { FIXED_EXAM_DATE, getExamCountdown, getMistakeQueue, parseProgressBackup, serializeProgressBackup } from '../src/engine';
 import {
   DEFAULT_PROGRESS_STATE, deriveSyncKey, getInitialSyncStatus, PROGRESS_STORAGE_KEY, StudyStoreProvider,
-  SYNC_KEY_STORAGE_KEY, SYNC_PASSPHRASE_KEY, THEME_STORAGE_KEY, useStudyStore,
+  SYNC_KEY_STORAGE_KEY, SYNC_PASSPHRASE_KEY, THEME_STORAGE_KEY, useStudyProgress, useStudyStore,
 } from '../src/store';
 import type { StudyProgressState, StudyStoreContextValue } from '../src/types';
 import { attempt, EARLIER, LATER, progress } from './fixtures';
@@ -19,14 +19,25 @@ vi.mock('@supabase/supabase-js', () => ({ createClient }));
 let root: Root | undefined;
 let store: StudyStoreContextValue;
 
-function mountStore() {
+function mountStore(onThemeRender?: () => void, child?: ReactNode) {
   const node = document.createElement('div');
   root = createRoot(node);
   function Probe() {
     store = useStudyStore();
     return null;
   }
-  act(() => root?.render(createElement(StudyStoreProvider, null, createElement(Probe))));
+  function ThemeProbe() {
+    useStudyProgress((state) => state.theme);
+    onThemeRender?.();
+    return null;
+  }
+  act(() => root?.render(createElement(StudyStoreProvider, null, createElement(Probe), createElement(ThemeProbe), child)));
+  return node;
+}
+
+function storedDraft(id: string): string | undefined {
+  const progress = JSON.parse(localStorage.getItem(PROGRESS_STORAGE_KEY) ?? '{}') as StudyProgressState;
+  return progress.questionRecords?.[id]?.lastDraft;
 }
 
 function configureCloud() {
@@ -182,6 +193,102 @@ describe('云同步', () => {
 });
 
 describe('StudyStoreProvider', () => {
+  it('updates drafts in memory immediately and writes once after typing stops', () => {
+    vi.useFakeTimers();
+    const renderTheme = vi.fn();
+    mountStore(renderTheme);
+    const id = CODING_QUESTIONS[0].id;
+    const writes = vi.spyOn(Storage.prototype, 'setItem');
+    try {
+      act(() => store.saveCodingDraft(id, 'int'));
+      expect(store.state.questionRecords[id]?.lastDraft).toBe('int');
+      act(() => vi.advanceTimersByTime(200));
+      act(() => store.saveCodingDraft(id, 'int* p;'));
+      expect(store.state.questionRecords[id]?.lastDraft).toBe('int* p;');
+      expect(renderTheme).toHaveBeenCalledTimes(1);
+      act(() => vi.advanceTimersByTime(299));
+      expect(storedDraft(id)).toBeUndefined();
+      act(() => vi.advanceTimersByTime(1));
+      expect(storedDraft(id)).toBe('int* p;');
+      expect(writes.mock.calls.filter(([key]) => key === PROGRESS_STORAGE_KEY)).toHaveLength(1);
+    } finally {
+      writes.mockRestore();
+    }
+  });
+
+  it.each(['beforeunload', 'pagehide', 'blur'] as const)('flushes pending drafts synchronously on %s', (event) => {
+    vi.useFakeTimers();
+    mountStore();
+    const id = CODING_QUESTIONS[0].id;
+    act(() => store.saveCodingDraft(id, event));
+    expect(storedDraft(id)).toBeUndefined();
+    window.dispatchEvent(new Event(event));
+    expect(storedDraft(id)).toBe(event);
+  });
+
+  it('flushes the latest draft when focus moves away from a child textarea', () => {
+    vi.useFakeTimers();
+    const node = mountStore(undefined, createElement('textarea'));
+    document.body.append(node);
+    const textarea = node.querySelector('textarea')!;
+    const id = CODING_QUESTIONS[0].id;
+    try {
+      textarea.focus();
+      expect(document.activeElement).toBe(textarea);
+      act(() => store.saveCodingDraft(id, 'int* pointer = nullptr;'));
+      expect(storedDraft(id)).toBeUndefined();
+
+      textarea.blur();
+
+      expect(document.activeElement).not.toBe(textarea);
+      expect(storedDraft(id)).toBe('int* pointer = nullptr;');
+    } finally {
+      node.remove();
+    }
+  });
+
+  it('flushes when the tab is hidden and on provider unmount', () => {
+    vi.useFakeTimers();
+    mountStore();
+    const id = CODING_QUESTIONS[0].id;
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    try {
+      act(() => store.saveCodingDraft(id, 'visibility'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(storedDraft(id)).toBeUndefined();
+      hidden.mockReturnValue(true);
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(storedDraft(id)).toBe('visibility');
+
+      act(() => store.saveCodingDraft(id, 'unmount'));
+      act(() => root?.unmount());
+      root = undefined;
+      expect(storedDraft(id)).toBe('unmount');
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+
+  it('flushes for backup, manual sync, and ordinary progress changes', async () => {
+    vi.useFakeTimers();
+    mountStore();
+    const id = CODING_QUESTIONS[0].id;
+    act(() => {
+      store.saveCodingDraft(id, 'backup');
+      expect(parseProgressBackup(store.exportBackupJson()).questionRecords[id]?.lastDraft).toBe('backup');
+      expect(storedDraft(id)).toBe('backup');
+      store.saveCodingDraft(id, 'sync');
+    });
+    const sync = store.syncNow();
+    expect(storedDraft(id)).toBe('sync');
+    await sync;
+    act(() => {
+      store.saveCodingDraft(id, 'roadmap');
+      store.toggleRoadmapDay(1);
+      expect(storedDraft(id)).toBe('roadmap');
+    });
+  });
+
   it('加载已有本地进度和主题，并在同一批次即时持久化动作', () => {
     localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress({ completedDays: [1] })));
     localStorage.setItem(THEME_STORAGE_KEY, 'dark');

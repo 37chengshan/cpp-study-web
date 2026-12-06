@@ -1,5 +1,5 @@
 import {
-  Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
+  Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState,
   type ComponentType, type MouseEvent,
 } from 'react';
 import {
@@ -17,7 +17,8 @@ import { TweaksPanel } from './components/layout/TweaksPanel';
 import { PixelPetStage } from './components/pets/PixelPetStage';
 import { countCurrentMistakes } from './data/questionCatalog';
 import type { ActivePetKind } from './pets/sprites';
-import { StudyStoreProvider, useStudyStore } from './store';
+import { StudyStoreProvider, useFlushDraftOnNavigation, useStudyProgress, useStudyStoreControls } from './store';
+import type { StudyProgressState } from './types';
 import {
   BOOT_SPLASH_EXIT_EVENT, resolveOpeningPet, shouldShowBootSplash,
 } from './utils/bootSplash';
@@ -63,27 +64,23 @@ function createLabsTabRoute() {
     import('./pages/LabsHubPage').then((m) => m.LabsHubPage),
   );
   const preloadRequestedTarget = () => {
-    const query = getRequestedLabsQuery();
-    if (query.tracer) {
+    const { tracer, lab } = getRequestedLabsQuery();
+    if (tracer) {
       return Promise.all([
         import('./data/tracerCatalog'),
         import('./components/labs/loadTracerPanels'),
       ]).then(([catalog, tracerModule]) =>
-        catalog.TRACER_IDS.includes(query.tracer!)
+        catalog.TRACER_IDS.includes(tracer)
           ? tracerModule.preloadTracerHub?.()?.catch(() => undefined)
           : undefined,
       );
     }
-    if (query.lab && query.lab !== 'pointer-memory') {
-      return import('./components/labs/LabStage').then((stageModule) =>
-        stageModule.preloadLabById?.(query.lab!)?.catch(() => undefined),
-      );
-    }
+    const labId = lab || 'pointer-memory';
     return Promise.all([
       import('./components/labs/LabStage'),
-      import('./components/labs/PointerMemoryLab').catch(() => undefined),
+      labId === 'pointer-memory' ? import('./components/labs/PointerMemoryLab').catch(() => undefined) : undefined,
     ]).then(([stageModule]) =>
-      stageModule.preloadLabById?.('pointer-memory')?.catch(() => undefined),
+      stageModule.preloadLabById?.(labId)?.catch(() => undefined),
     );
   };
   const { Component: Page, preload, isReady } = createLoadableComponent(async () => {
@@ -125,6 +122,11 @@ function prefetchSearch() { void preloadSearch().catch(() => undefined); }
 function prefetchSync() { void preloadSync().catch(() => undefined); }
 
 const TRACKED_PREFIXES = ['/study', '/labs', '/quiz', '/mistakes', '/mock', '/roadmap'];
+const selectTheme = (state: StudyProgressState) => state.theme;
+const selectClosedBook = (state: StudyProgressState) => state.closedBookMode;
+const selectCompletedSections = (state: StudyProgressState) => state.completedSectionIds;
+const selectLastVisitedPath = (state: StudyProgressState) => state.lastVisitedPath;
+const selectMistakeCount = (state: StudyProgressState) => countCurrentMistakes(state.questionRecords);
 
 function getRouteGroup(pathname: string): string {
   return pathname.startsWith('/study') ? '/study' : pathname;
@@ -132,7 +134,6 @@ function getRouteGroup(pathname: string): string {
 
 function AppShell() {
   const {
-    state,
     syncStatus,
     passphraseSet,
     setTheme,
@@ -145,7 +146,12 @@ function AppShell() {
     connectCloudSync,
     disconnectCloudSync,
     syncNow,
-  } = useStudyStore();
+  } = useStudyStoreControls();
+  const theme = useStudyProgress(selectTheme);
+  const closedBookMode = useStudyProgress(selectClosedBook);
+  const completedSectionIds = useStudyProgress(selectCompletedSections);
+  const lastVisitedPath = useStudyProgress(selectLastVisitedPath);
+  const mistakeCount = useStudyProgress(selectMistakeCount);
 
   const [openingPet, setOpeningPet] = useState<ActivePetKind | null>(() =>
     shouldShowBootSplash() ? resolveOpeningPet(loadTweaks().pet) : null,
@@ -226,23 +232,27 @@ function AppShell() {
 
   const location = useLocation();
   const fullPath = `${location.pathname}${location.search}`;
+  useFlushDraftOnNavigation(location.key);
 
-  const [previousPath, setPreviousPath] = useState(location.pathname);
-  const [navState, setNavState] = useState<NavDirectionState>({
-    direction: 'initial',
-    transitionId: 0,
+  const [routeTransition, setRouteTransition] = useState<{
+    path: string; navigation: NavDirectionState; animated: boolean;
+  }>({
+    path: location.pathname,
+    navigation: { direction: 'initial', transitionId: 0 },
+    animated: false,
   });
-  const [animateRouteStage, setAnimateRouteStage] = useState(false);
 
-  if (previousPath !== location.pathname) {
-    const direction = getNavDirection(previousPath, location.pathname);
-    setPreviousPath(location.pathname);
-    setNavState({
-      direction,
-      transitionId: navState.transitionId + 1,
+  if (routeTransition.path !== location.pathname) {
+    const direction = getNavDirection(routeTransition.path, location.pathname);
+    setRouteTransition({
+      path: location.pathname,
+      navigation: { direction, transitionId: routeTransition.navigation.transitionId + 1 },
+      animated: direction !== 'initial' && !prefersReducedMotion(),
     });
-    setAnimateRouteStage(direction !== 'initial' && !prefersReducedMotion());
   }
+  const stopRouteAnimation = useCallback(() => {
+    setRouteTransition((current) => current.animated ? { ...current, animated: false } : current);
+  }, []);
 
   usePointerMicroEffects(location.pathname);
 
@@ -253,10 +263,10 @@ function AppShell() {
   useEffect(() => {
     return subscribeToMotionPreference(() => {
       if (prefersReducedMotion()) {
-        setAnimateRouteStage(false);
+        stopRouteAnimation();
       }
     });
-  }, []);
+  }, [stopRouteAnimation]);
 
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
@@ -266,10 +276,10 @@ function AppShell() {
     const isLearningPath = TRACKED_PREFIXES.some((prefix) =>
       location.pathname.startsWith(prefix)
     );
-    if (isLearningPath && fullPath !== state.lastVisitedPath) {
+    if (isLearningPath && fullPath !== lastVisitedPath) {
       setLastVisitedPath(fullPath);
     }
-  }, [location.pathname, fullPath, state.lastVisitedPath, setLastVisitedPath]);
+  }, [location.pathname, fullPath, lastVisitedPath, setLastVisitedPath]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -325,15 +335,14 @@ function AppShell() {
     [location.pathname]
   );
 
-  const mistakeCount = useMemo(() => countCurrentMistakes(state.questionRecords), [state.questionRecords]);
   const routeStageKey = getRouteGroup(location.pathname);
 
   return (
-    <NavDirectionProvider value={navState}>
+    <NavDirectionProvider value={routeTransition.navigation}>
       <div className="app-shell" ref={appShellRef}>
         <TopNav
-          theme={state.theme}
-          closedBookMode={state.closedBookMode}
+          theme={theme}
+          closedBookMode={closedBookMode}
           soundEnabled={soundEnabled}
           syncStatus={syncStatus}
           mistakeCount={mistakeCount}
@@ -352,9 +361,9 @@ function AppShell() {
           <div
             key={routeStageKey}
             className="route-stage"
-            data-nav-dir={animateRouteStage ? navState.direction : undefined}
+            data-nav-dir={routeTransition.animated ? routeTransition.navigation.direction : undefined}
             onAnimationEnd={(event) => {
-              if (event.target === event.currentTarget) setAnimateRouteStage(false);
+              if (event.target === event.currentTarget) stopRouteAnimation();
             }}
           >
             <ChunkErrorBoundary resetKey={fullPath} label="页面模块" className="page-measure">
@@ -420,14 +429,14 @@ function AppShell() {
         )}
 
         <TweaksPanel
-          theme={state.theme}
+          theme={theme}
           onSetTheme={setTheme}
-          completedSectionIds={state.completedSectionIds}
+          completedSectionIds={completedSectionIds}
         />
         <PixelPetStage
           routeKey={location.key}
           suspended={bootActive}
-          completedSectionIds={state.completedSectionIds}
+          completedSectionIds={completedSectionIds}
         />
       </div>
       {openingPet && (

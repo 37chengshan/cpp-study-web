@@ -1,4 +1,4 @@
-import { LabFlight, LabMorphLink, useLabMotion } from './LabMotion';
+import { LabArrowMarker, LabFlight, LabMorphLink, useLabMotion } from './LabMotion';
 import { SegmentedTabs } from '../common/SegmentedTabs';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -147,6 +147,18 @@ const SINGLY_NOTES: Record<
   },
 };
 
+const SINGLY_CONTROLS = [
+  ['insert-head-step1', '头插① s->next = head', 'insert-head-done'],
+  ['insert-head-done', '头插② head = s'],
+  ['insert-after-step1', '后插① s->next = p->next', 'insert-after-done'],
+  ['insert-after-done', '后插② p->next = s'],
+  ['insert-before-step1', '前插① s->next = p', 'insert-before-done'],
+  ['insert-before-done', '前插② q->next = s'],
+  ['delete-mid-step1', '删除① q->next = p->next', 'delete-mid-done'],
+  ['delete-mid-done', '删除② delete p'],
+  ['wrong-order', '写反顺序灾难'],
+] as const;
+
 export function LinkedListJosephusLab() {
   const [mode, setMode] = useState<ListMode>('singly');
   const [singlyAction, setSinglyAction] = useState<SinglyAction>('idle');
@@ -161,6 +173,12 @@ export function LinkedListJosephusLab() {
     () => buildJosephusFrames(n, startI, d),
     [n, startI, d]
   );
+  const participantIds = useMemo(() => Array.from({ length: n }, (_, index) => index + 1), [n]);
+  const changeParameter = (setValue: (value: number) => void, value: string) => {
+    setPlaying(false);
+    setValue(Number(value));
+    setJStep(0);
+  };
   const currentJ = jFrames[Math.min(jStep, jFrames.length - 1)];
 
   useEffect(() => {
@@ -219,78 +237,17 @@ export function LinkedListJosephusLab() {
       {mode === 'singly' ? (
         <>
           <div className="lab-controls">
-            <button
-              type="button"
-              className={`lab-ctrl-btn ${singlyAction === 'insert-head-step1' ? 'is-accent' : singlyAction === 'insert-head-done' ? 'is-completed' : ''}`}
-              aria-pressed={singlyAction === 'insert-head-step1'}
-              onClick={() => setSinglyAction('insert-head-step1')}
-            >
-              头插① s-&gt;next = head
-            </button>
-            <button
-              type="button"
-              className={`lab-ctrl-btn ${singlyAction === 'insert-head-done' ? 'is-accent' : ''}`}
-              aria-pressed={singlyAction === 'insert-head-done'}
-              onClick={() => setSinglyAction('insert-head-done')}
-            >
-              头插② head = s
-            </button>
-            <button
-              type="button"
-              className={`lab-ctrl-btn ${singlyAction === 'insert-after-step1' ? 'is-accent' : singlyAction === 'insert-after-done' ? 'is-completed' : ''}`}
-              aria-pressed={singlyAction === 'insert-after-step1'}
-              onClick={() => setSinglyAction('insert-after-step1')}
-            >
-              后插① s-&gt;next = p-&gt;next
-            </button>
-            <button
-              type="button"
-              className={`lab-ctrl-btn ${singlyAction === 'insert-after-done' ? 'is-accent' : ''}`}
-              aria-pressed={singlyAction === 'insert-after-done'}
-              onClick={() => setSinglyAction('insert-after-done')}
-            >
-              后插② p-&gt;next = s
-            </button>
-            <button
-              type="button"
-              className={`lab-ctrl-btn ${singlyAction === 'insert-before-step1' ? 'is-accent' : singlyAction === 'insert-before-done' ? 'is-completed' : ''}`}
-              aria-pressed={singlyAction === 'insert-before-step1'}
-              onClick={() => setSinglyAction('insert-before-step1')}
-            >
-              前插① s-&gt;next = p
-            </button>
-            <button
-              type="button"
-              className={`lab-ctrl-btn ${singlyAction === 'insert-before-done' ? 'is-accent' : ''}`}
-              aria-pressed={singlyAction === 'insert-before-done'}
-              onClick={() => setSinglyAction('insert-before-done')}
-            >
-              前插② q-&gt;next = s
-            </button>
-            <button
-              type="button"
-              className={`lab-ctrl-btn ${singlyAction === 'delete-mid-step1' ? 'is-accent' : singlyAction === 'delete-mid-done' ? 'is-completed' : ''}`}
-              aria-pressed={singlyAction === 'delete-mid-step1'}
-              onClick={() => setSinglyAction('delete-mid-step1')}
-            >
-              删除① q-&gt;next = p-&gt;next
-            </button>
-            <button
-              type="button"
-              className={`lab-ctrl-btn ${singlyAction === 'delete-mid-done' ? 'is-accent' : ''}`}
-              aria-pressed={singlyAction === 'delete-mid-done'}
-              onClick={() => setSinglyAction('delete-mid-done')}
-            >
-              删除② delete p
-            </button>
-            <button
-              type="button"
-              className={`lab-ctrl-btn ${singlyAction === 'wrong-order' ? 'is-accent' : ''}`}
-              aria-pressed={singlyAction === 'wrong-order'}
-              onClick={() => setSinglyAction('wrong-order')}
-            >
-              写反顺序灾难
-            </button>
+            {SINGLY_CONTROLS.map(([action, label, completedAction]) => (
+              <button
+                type="button"
+                key={action}
+                className={`lab-ctrl-btn ${singlyAction === action ? 'is-accent' : singlyAction === completedAction ? 'is-completed' : ''}`}
+                aria-pressed={singlyAction === action}
+                onClick={() => setSinglyAction(action)}
+              >
+                {label}
+              </button>
+            ))}
             <button
               type="button"
               className={`lab-ctrl-btn ${singlyAction === 'idle' ? 'is-accent' : ''}`}
@@ -309,39 +266,9 @@ export function LinkedListJosephusLab() {
               aria-label="单链表头插、后插、前插、删除重连示意图"
             >
               <defs>
-                <marker
-                  id="ll-arrow-ink"
-                  viewBox="0 0 10 10"
-                  refX="8"
-                  refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M 0 1 L 8 5 L 0 9 z" fill="var(--ink)" />
-                </marker>
-                <marker
-                  id="ll-arrow-accent"
-                  viewBox="0 0 10 10"
-                  refX="8"
-                  refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M 0 1 L 8 5 L 0 9 z" fill="var(--accent)" />
-                </marker>
-                <marker
-                  id="ll-arrow-danger"
-                  viewBox="0 0 10 10"
-                  refX="8"
-                  refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
-                  orient="auto-start-reverse"
-                >
-                  <path d="M 0 1 L 8 5 L 0 9 z" fill="var(--danger)" />
-                </marker>
+                <LabArrowMarker id="ll-arrow-ink" fill="var(--ink)" />
+                <LabArrowMarker id="ll-arrow-accent" />
+                <LabArrowMarker id="ll-arrow-danger" fill="var(--danger)" />
               </defs>
 
               {isHeadMode ? (
@@ -613,11 +540,7 @@ export function LinkedListJosephusLab() {
               <span>人数 n:</span>
               <select
                 value={n}
-                onChange={(e) => {
-                  setPlaying(false);
-                  setN(Number(e.target.value));
-                  setJStep(0);
-                }}
+                onChange={(e) => changeParameter(setN, e.target.value)}
               >
                 {[5, 6, 7, 8, 9, 10].map((v) => (
                   <option key={v} value={v}>
@@ -630,13 +553,9 @@ export function LinkedListJosephusLab() {
               <span>起点 i:</span>
               <select
                 value={startI}
-                onChange={(e) => {
-                  setPlaying(false);
-                  setStartI(Number(e.target.value));
-                  setJStep(0);
-                }}
+                onChange={(e) => changeParameter(setStartI, e.target.value)}
               >
-                {Array.from({ length: n }, (_, k) => k + 1).map((v) => (
+                {participantIds.map((v) => (
                   <option key={v} value={v}>
                     {v}
                   </option>
@@ -647,11 +566,7 @@ export function LinkedListJosephusLab() {
               <span>间隔 d:</span>
               <select
                 value={d}
-                onChange={(e) => {
-                  setPlaying(false);
-                  setD(Number(e.target.value));
-                  setJStep(0);
-                }}
+                onChange={(e) => changeParameter(setD, e.target.value)}
               >
                 {[2, 3, 4, 5].map((v) => (
                   <option key={v} value={v}>
@@ -722,7 +637,7 @@ export function LinkedListJosephusLab() {
                 strokeWidth="2"
                 strokeDasharray="5 5"
               />
-              {Array.from({ length: n }, (_, idx) => idx + 1).map((code) => {
+              {participantIds.map((code) => {
                 const angle = ((code - 1) / n) * Math.PI * 2 - Math.PI / 2;
                 const cx = 230 + Math.cos(angle) * 96;
                 const cy = 135 + Math.sin(angle) * 96;

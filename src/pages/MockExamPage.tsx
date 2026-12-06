@@ -1,3 +1,4 @@
+import { Metric } from '../components/common/Metric';
 import { ModuleTitle, type TitleSegment } from '../components/common/ModuleTitle';
 import { SegmentedTabs } from '../components/common/SegmentedTabs';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -79,6 +80,13 @@ export function MockExamPage({ bank }: { bank: typeof import('../data/questions'
   const [summaryAttempt, setSummaryAttempt] = useState<MockExamAttempt | null>(null);
 
   const urlPaperParam = searchParams.get('paper');
+  const returnToSelect = () => {
+    setPhase('select');
+    setSearchParams({});
+  };
+  const saveSessionDraft = (id: string, draft: string) => {
+    setSessionDrafts((prev) => ({ ...prev, [id]: draft }));
+  };
 
   const activeChoices = useMemo(() => {
     if (!activePaper) return [];
@@ -212,7 +220,13 @@ export function MockExamPage({ bank }: { bank: typeof import('../data/questions'
       1,
       activePaper.durationMinutes * 60 - remainingSeconds
     );
-    const mistakeQuestionIds: string[] = [];
+    const mistakeQuestionIds = new Set<string>();
+    const recordMistake = (id: string, status: QuestionMasteryStatus) => {
+      if (status === 'mistake' || status === 'review') {
+        setMistakeBook(id, true, { silent: true });
+        mistakeQuestionIds.add(id);
+      }
+    };
 
     for (const q of activeChoices) {
       const chosen = choiceSelections[q.id];
@@ -228,10 +242,7 @@ export function MockExamPage({ bank }: { bank: typeof import('../data/questions'
         finalStatus = override ?? 'mistake';
         setQuestionStatus(q.id, finalStatus);
       }
-      if (finalStatus === 'mistake' || finalStatus === 'review') {
-        setMistakeBook(q.id, true, { silent: true });
-        mistakeQuestionIds.push(q.id);
-      }
+      recordMistake(q.id, finalStatus);
     }
 
     for (const q of activeCodings) {
@@ -243,10 +254,7 @@ export function MockExamPage({ bank }: { bank: typeof import('../data/questions'
       const override = sessionCodingOverrides[q.id];
       const res = recordCodingEvaluation(q, checkedIds, override, { countAttempt: true, silent: true });
       const finalStatus = override ?? res.recommendedStatus;
-      if (finalStatus === 'mistake' || finalStatus === 'review') {
-        setMistakeBook(q.id, true, { silent: true });
-        mistakeQuestionIds.push(q.id);
-      }
+      recordMistake(q.id, finalStatus);
     }
 
     const attempt = recordMockExamAttempt({
@@ -258,7 +266,7 @@ export function MockExamPage({ bank }: { bank: typeof import('../data/questions'
       codingTotal: codingSummary.total,
       totalEarned: choiceSummary.earned + codingSummary.earned,
       totalPoints: choiceSummary.total + codingSummary.total,
-      mistakeQuestionIds: [...new Set(mistakeQuestionIds)],
+      mistakeQuestionIds: [...mistakeQuestionIds],
     });
 
     setSummaryAttempt(attempt);
@@ -428,10 +436,7 @@ export function MockExamPage({ bank }: { bank: typeof import('../data/questions'
               type="button"
               className="btn-ghost"
               style={{ minHeight: 34, padding: '6px 10px', fontSize: 13 }}
-              onClick={() => {
-                setPhase('select');
-                setSearchParams({});
-              }}
+              onClick={returnToSelect}
             >
               退出本次模考
             </button>
@@ -470,9 +475,7 @@ export function MockExamPage({ bank }: { bank: typeof import('../data/questions'
               record={buildSessionCodingRecord(q)}
               closedBookMode={true}
               mockMode={true}
-              onSaveDraft={(draft) =>
-                setSessionDrafts((prev) => ({ ...prev, [q.id]: draft }))
-              }
+              onSaveDraft={(draft) => saveSessionDraft(q.id, draft)}
               onEvaluate={(checkedIds) => scoreCodingRubric(q, checkedIds)}
             />
           ))}
@@ -565,9 +568,7 @@ export function MockExamPage({ bank }: { bank: typeof import('../data/questions'
               record={buildSessionCodingRecord(q)}
               closedBookMode={state.closedBookMode}
               mockMode={false}
-              onSaveDraft={(draft) =>
-                setSessionDrafts((prev) => ({ ...prev, [q.id]: draft }))
-              }
+              onSaveDraft={(draft) => saveSessionDraft(q.id, draft)}
               onEvaluate={(checkedIds, override) => {
                 const res = scoreCodingRubric(q, checkedIds);
                 setSessionRubrics((prev) => ({ ...prev, [q.id]: checkedIds }));
@@ -609,34 +610,14 @@ export function MockExamPage({ bank }: { bank: typeof import('../data/questions'
 
         {summaryAttempt && (
           <div className="score-summary-grid">
-            <div className="score-stat-card">
-              <div className="metric-num tabular-num" style={{ color: 'var(--accent)' }}>
-                {summaryAttempt.totalEarned}
-                <span className="metric-unit">/ {summaryAttempt.totalPoints}</span>
-              </div>
-              <div className="metric-label">本卷总成绩</div>
-            </div>
-            <div className="score-stat-card">
-              <div className="metric-num tabular-num">
-                {summaryAttempt.choiceEarned}
-                <span className="metric-unit">/ {summaryAttempt.choiceTotal}</span>
-              </div>
-              <div className="metric-label">选择题得分</div>
-            </div>
-            <div className="score-stat-card">
-              <div className="metric-num tabular-num">
-                {summaryAttempt.codingEarned}
-                <span className="metric-unit">/ {summaryAttempt.codingTotal}</span>
-              </div>
-              <div className="metric-label">手写大题自评</div>
-            </div>
-            <div className="score-stat-card">
-              <div className="metric-num tabular-num">
-                {Math.max(1, Math.round(summaryAttempt.elapsedSeconds / 60))}
-                <span className="metric-unit">分钟</span>
-              </div>
-              <div className="metric-label">实际答卷用时</div>
-            </div>
+            {([
+              ['本卷总成绩', summaryAttempt.totalEarned, '/ ' + summaryAttempt.totalPoints, true],
+              ['选择题得分', summaryAttempt.choiceEarned, '/ ' + summaryAttempt.choiceTotal],
+              ['手写大题自评', summaryAttempt.codingEarned, '/ ' + summaryAttempt.codingTotal],
+              ['实际答卷用时', Math.max(1, Math.round(summaryAttempt.elapsedSeconds / 60)), '分钟'],
+            ] as const).map(([label, value, unit, accent]) => (
+              <Metric key={label} className="score-stat-card" label={label} value={value} unit={unit} accent={accent} />
+            ))}
           </div>
         )}
 
@@ -655,10 +636,7 @@ export function MockExamPage({ bank }: { bank: typeof import('../data/questions'
           <button
             type="button"
             className="btn-secondary"
-            onClick={() => {
-              setPhase('select');
-              setSearchParams({});
-            }}
+            onClick={returnToSelect}
           >
             <RotateCcw size={14} /> 返回模拟卷大厅
           </button>

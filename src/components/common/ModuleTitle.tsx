@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { prefersReducedMotion, subscribeToMotionPreference } from '../../utils/motion';
 import { useNavDirection } from '../../utils/navDirection';
+import '../../styles/moduleTitle.css';
 
 export type ModuleTitleVariant =
   | 'overview'

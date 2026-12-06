@@ -1,3 +1,4 @@
+import { Metric } from '../components/common/Metric';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -52,6 +53,14 @@ const SPRINT_SCRAMBLE_SEGMENTS: ScrambleSegment[] = [
   { text: '。' },
 ];
 
+const SECTION_IDS = CHAPTER_CATALOG.flatMap((chapter) => chapter.sections.map(({ id }) => id));
+const VALID_SECTION_IDS = new Set(SECTION_IDS);
+const CHAPTER_FILTERS = [
+  ['all', '全部 12 章'], ['core', '含核心深学'], ['compact', '含高频精简'],
+] as const;
+const CHAPTER_SORTS = [['order', '按章节序'], ['weight', '5★ 优先']] as const;
+const GRID_COLUMNS = [1, 2] as const;
+
 export function HomePage() {
   const { state } = useStudyStore();
   const navigate = useNavigate();
@@ -94,18 +103,8 @@ export function HomePage() {
     };
   }, []);
 
-  const totalSections = useMemo(
-    () => CHAPTER_CATALOG.reduce((sum, ch) => sum + ch.sections.length, 0),
-    []
-  );
-
-  const validSectionIds = useMemo(
-    () => new Set(CHAPTER_CATALOG.flatMap((ch) => ch.sections.map((s) => s.id))),
-    []
-  );
-
   const completedSectionCount = state.completedSectionIds.filter((id) =>
-    validSectionIds.has(id)
+    VALID_SECTION_IDS.has(id)
   ).length;
 
   const masteredCount = useMemo(
@@ -164,11 +163,12 @@ export function HomePage() {
 
     cancelActiveFlips();
     const created: Animation[] = [];
-    const nodes = Array.from(container.querySelectorAll<HTMLElement>('[data-flip-id]'));
-    nodes.forEach((el, idx) => {
-      const id = el.getAttribute('data-flip-id');
-      const first = id ? prev.get(id) : undefined;
-      if (!first) {
+    const measurements = Array.from(container.querySelectorAll<HTMLElement>('[data-flip-id]'), (el) => {
+      const first = prev.get(el.dataset.flipId ?? '');
+      return { el, first, last: first && el.getBoundingClientRect() };
+    });
+    measurements.forEach(({ el, first, last }, idx) => {
+      if (!first || !last) {
         const anim = el.animate(
           [
             { opacity: 0, transform: 'translateY(12px)' },
@@ -179,7 +179,6 @@ export function HomePage() {
         created.push(anim);
         return;
       }
-      const last = el.getBoundingClientRect();
       const dx = first.left - last.left;
       const dy = first.top - last.top;
       const sx = first.width / Math.max(1, last.width);
@@ -299,30 +298,13 @@ export function HomePage() {
 
           <div className="hero-metrics is-home-metrics" aria-label="关键备考指标">
             <ExamCountdown compact />
-
-            <div className="metric-item">
-              <div className="metric-num tabular-num">
-                {completedSectionCount}
-                <span className="metric-unit">/ {totalSections}</span>
-              </div>
-              <div className="metric-label">小节精读完成</div>
-            </div>
-
-            <div className="metric-item">
-              <div className="metric-num tabular-num">
-                {masteredCount}
-                <span className="metric-unit">/ {TOTAL_QUESTION_COUNT}</span>
-              </div>
-              <div className="metric-label">题库掌握·{PPT_ORIGINAL_QUESTION_COUNT}原题</div>
-            </div>
-
-            <div className="metric-item">
-              <div className="metric-num tabular-num">
-                {mistakeCount}
-                <span className="metric-unit">题</span>
-              </div>
-              <div className="metric-label">错题与待复习</div>
-            </div>
+            {([
+              ['小节精读完成', completedSectionCount, '/ ' + SECTION_IDS.length],
+              [`题库掌握·${PPT_ORIGINAL_QUESTION_COUNT}原题`, masteredCount, '/ ' + TOTAL_QUESTION_COUNT],
+              ['错题与待复习', mistakeCount, '题'],
+            ] as const).map(([label, count, unit]) => (
+              <Metric key={label} label={label} value={count} unit={unit} />
+            ))}
           </div>
         </div>
       </section>
@@ -372,87 +354,31 @@ export function HomePage() {
 
         <div className="editorial-grid-tools">
           <SegmentedTabs style={{ marginBottom: 0 }}>
-            <button
-              type="button"
-              className={`lab-tab-btn ${filterMode === 'all' ? 'is-active' : ''}`}
-              onClick={() => {
-                captureFlipRects();
-                setFilterMode('all');
-              }}
-            >
-              全部 12 章
-            </button>
-            <button
-              type="button"
-              className={`lab-tab-btn ${filterMode === 'core' ? 'is-active' : ''}`}
-              onClick={() => {
-                captureFlipRects();
-                setFilterMode('core');
-              }}
-            >
-              含核心深学
-            </button>
-            <button
-              type="button"
-              className={`lab-tab-btn ${filterMode === 'compact' ? 'is-active' : ''}`}
-              onClick={() => {
-                captureFlipRects();
-                setFilterMode('compact');
-              }}
-            >
-              含高频精简
-            </button>
+            {CHAPTER_FILTERS.map(([mode, label]) => (
+              <button type="button" key={mode} className={`lab-tab-btn ${filterMode === mode ? 'is-active' : ''}`}
+                onClick={() => { captureFlipRects(); setFilterMode(mode); }}>
+                {label}
+              </button>
+            ))}
           </SegmentedTabs>
 
           <div className="editorial-sort-group">
             <div className="editorial-btn-group" role="group" aria-label="排序方式">
-              <button
-                type="button"
-                className={`lab-ctrl-btn ${sortMode === 'order' ? 'is-accent' : ''}`}
-                aria-pressed={sortMode === 'order'}
-                onClick={() => {
-                  captureFlipRects();
-                  setSortMode('order');
-                }}
-              >
-                按章节序
-              </button>
-              <button
-                type="button"
-                className={`lab-ctrl-btn ${sortMode === 'weight' ? 'is-accent' : ''}`}
-                aria-pressed={sortMode === 'weight'}
-                onClick={() => {
-                  captureFlipRects();
-                  setSortMode('weight');
-                }}
-              >
-                5★ 优先
-              </button>
+              {CHAPTER_SORTS.map(([mode, label]) => (
+                <button type="button" key={mode} className={`lab-ctrl-btn ${sortMode === mode ? 'is-accent' : ''}`}
+                  aria-pressed={sortMode === mode} onClick={() => { captureFlipRects(); setSortMode(mode); }}>
+                  {label}
+                </button>
+              ))}
             </div>
 
             <div className="editorial-btn-group editorial-cols-only" role="group" aria-label="桌面分栏列数">
-              <button
-                type="button"
-                className={`lab-ctrl-btn ${columns === 1 ? 'is-accent' : ''}`}
-                aria-pressed={columns === 1}
-                onClick={() => {
-                  captureFlipRects();
-                  setColumns(1);
-                }}
-              >
-                1 列
-              </button>
-              <button
-                type="button"
-                className={`lab-ctrl-btn ${columns === 2 ? 'is-accent' : ''}`}
-                aria-pressed={columns === 2}
-                onClick={() => {
-                  captureFlipRects();
-                  setColumns(2);
-                }}
-              >
-                2 列
-              </button>
+              {GRID_COLUMNS.map((count) => (
+                <button type="button" key={count} className={`lab-ctrl-btn ${columns === count ? 'is-accent' : ''}`}
+                  aria-pressed={columns === count} onClick={() => { captureFlipRects(); setColumns(count); }}>
+                  {count} 列
+                </button>
+              ))}
             </div>
 
             <button

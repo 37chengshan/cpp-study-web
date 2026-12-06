@@ -9,6 +9,17 @@ function clampRatio(v: number): number {
   return Math.max(-1, Math.min(1, v));
 }
 
+function shiftFromCenter(
+  element: HTMLElement, rect: DOMRect, x: number, y: number, prefix: string, dx: number, dy: number,
+) {
+  const halfWidth = rect.width * 0.5;
+  const halfHeight = rect.height * 0.5;
+  const nx = clampRatio((x - (rect.left + halfWidth)) / Math.max(1, halfWidth));
+  const ny = clampRatio((y - (rect.top + halfHeight)) / Math.max(1, halfHeight));
+  element.style.setProperty(`${prefix}-x`, `${(nx * dx).toFixed(2)}px`);
+  element.style.setProperty(`${prefix}-y`, `${(ny * dy).toFixed(2)}px`);
+}
+
 function clearMag(el: HTMLElement | null) {
   if (!el) return;
   el.style.removeProperty('--mag-x');
@@ -37,12 +48,14 @@ export function usePointerMicroEffects(pathname: string) {
     let activeIdx: HTMLElement | null = null;
 
     let rafId = 0;
-    let pointer: { x: number; y: number } | null = null;
+    let hasPointer = false;
+    let x = 0;
+    let y = 0;
 
     const resetAll = () => {
       window.cancelAnimationFrame(rafId);
       rafId = 0;
-      pointer = null;
+      hasPointer = false;
       clearMag(activeMag);
       clearProbe(activeProbe);
       clearIdx(activeIdx);
@@ -55,49 +68,35 @@ export function usePointerMicroEffects(pathname: string) {
 
     const flush = () => {
       rafId = 0;
-      if (!pointer || !isEnabled()) return;
-      const { x, y } = pointer;
+      if (!hasPointer || !isEnabled()) return;
       const el = document.elementFromPoint(x, y);
+      const nextMag = el?.closest<HTMLElement>(MAG_SELECTOR) ?? null;
+      const nextProbe = el?.closest<HTMLElement>(PROBE_SELECTOR) ?? null;
+      const nextHead = el?.closest<HTMLElement>(SEC_HEAD_SELECTOR);
+      const nextIdx = nextHead?.querySelector<HTMLElement>('.editorial-idx') ?? null;
+      const magRect = nextMag?.getBoundingClientRect();
+      const probeRect = nextProbe?.getBoundingClientRect();
+      const probeX = probeRect && nextProbe ? x - probeRect.left + nextProbe.scrollLeft : 0;
+      const probeY = probeRect && nextProbe ? y - probeRect.top + nextProbe.scrollTop : 0;
+      const headRect = nextIdx && nextHead?.getBoundingClientRect();
 
-      // 1. Magnetic buttons & pills
-      const nextMag = (el?.closest(MAG_SELECTOR) as HTMLElement | null) ?? null;
       if (activeMag && activeMag !== nextMag) clearMag(activeMag);
-      activeMag = nextMag;
-      if (activeMag) {
-        const r = activeMag.getBoundingClientRect();
-        const nx = clampRatio((x - (r.left + r.width * 0.5)) / Math.max(1, r.width * 0.5));
-        const ny = clampRatio((y - (r.top + r.height * 0.5)) / Math.max(1, r.height * 0.5));
-        activeMag.style.setProperty('--mag-x', `${(nx * 3.5).toFixed(2)}px`);
-        activeMag.style.setProperty('--mag-y', `${(ny * 2.5).toFixed(2)}px`);
-      }
-
-      // 2. Lab 20px dot-matrix probe glow
-      const nextProbe = (el?.closest(PROBE_SELECTOR) as HTMLElement | null) ?? null;
       if (activeProbe && activeProbe !== nextProbe) clearProbe(activeProbe);
+      if (activeIdx && activeIdx !== nextIdx) clearIdx(activeIdx);
+      activeMag = nextMag;
       activeProbe = nextProbe;
+      activeIdx = nextIdx;
+      if (activeMag && magRect) shiftFromCenter(activeMag, magRect, x, y, '--mag', 3.5, 2.5);
       if (activeProbe) {
-        const r = activeProbe.getBoundingClientRect();
-        activeProbe.style.setProperty('--probe-x', `${(x - r.left + activeProbe.scrollLeft).toFixed(1)}px`);
-        activeProbe.style.setProperty('--probe-y', `${(y - r.top + activeProbe.scrollTop).toFixed(1)}px`);
+        activeProbe.style.setProperty('--probe-x', `${probeX.toFixed(1)}px`);
+        activeProbe.style.setProperty('--probe-y', `${probeY.toFixed(1)}px`);
         activeProbe.style.setProperty('--probe-o', '1');
       }
-
-      // 3. Oversized section index parallax
-      const nextHead = (el?.closest(SEC_HEAD_SELECTOR) as HTMLElement | null) ?? null;
-      const nextIdx = (nextHead?.querySelector('.editorial-idx') as HTMLElement | null) ?? null;
-      if (activeIdx && activeIdx !== nextIdx) clearIdx(activeIdx);
-      activeIdx = nextIdx;
-      if (activeIdx && nextHead) {
-        const r = nextHead.getBoundingClientRect();
-        const nx = clampRatio((x - (r.left + r.width * 0.5)) / Math.max(1, r.width * 0.5));
-        const ny = clampRatio((y - (r.top + r.height * 0.5)) / Math.max(1, r.height * 0.5));
-        activeIdx.style.setProperty('--idx-x', `${(nx * 4.5).toFixed(2)}px`);
-        activeIdx.style.setProperty('--idx-y', `${(ny * 3.5).toFixed(2)}px`);
-      }
+      if (activeIdx && headRect) shiftFromCenter(activeIdx, headRect, x, y, '--idx', 4.5, 3.5);
     };
 
     const schedule = () => {
-      if (pointer && !rafId) {
+      if (hasPointer && !rafId) {
         rafId = window.requestAnimationFrame(flush);
       }
     };
@@ -105,7 +104,9 @@ export function usePointerMicroEffects(pathname: string) {
     const onPointerMove = (e: PointerEvent) => {
       if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
       if (!isEnabled()) return;
-      pointer = { x: e.clientX, y: e.clientY };
+      hasPointer = true;
+      x = e.clientX;
+      y = e.clientY;
       schedule();
     };
 

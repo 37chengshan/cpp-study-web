@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { HERO_READY_EVENT } from '../../utils/bootSplash';
 import { prefersReducedMotion } from '../../utils/motion';
-import { loadTweaks, TWEAKS_EVENT, type ParticleDensity } from '../../utils/tweaks';
+import { loadTweaks, TWEAKS_EVENT, type TweaksState } from '../../utils/tweaks';
 
-type GlyphMode = 'C++' | '测控';
-type ParticleScene = 'cpp' | 'cpp-concepts' | 'ck' | 'ck-en';
+import {
+  defaultMorphKindForScene, getSceneAriaLabel, resolveMorphKind, sampleSceneTargets,
+  sceneToMode, toggleEasterEggScene, type MorphKind, type ParticleScene, type SamplePoint,
+} from './particleScenes';
+
 type BuildMode = 'initial' | 'morph' | 'reflow';
-type MorphKind = 'sweep-right' | 'sweep-left' | 'expand' | 'collapse';
+const MAX_CANVAS_PIXELS = 1_800_000;
 
 interface Particle {
   x: number;
@@ -25,336 +28,6 @@ interface Particle {
   morphMs: number;
   swirlVx: number;
   swirlVy: number;
-}
-
-interface SamplePoint {
-  x: number;
-  y: number;
-  size: number;
-  sortKey: number;
-  accentChance: number;
-}
-
-interface ConceptWordSpec {
-  text: string;
-  rx: number;
-  ryFrac: number;
-  scale: number;
-  accentChance: number;
-}
-
-function sceneToMode(scene: ParticleScene): GlyphMode {
-  return scene === 'ck' || scene === 'ck-en' ? '测控' : 'C++';
-}
-
-function toggleEasterEggScene(scene: ParticleScene): ParticleScene {
-  switch (scene) {
-    case 'cpp':
-      return 'cpp-concepts';
-    case 'cpp-concepts':
-      return 'cpp';
-    case 'ck':
-      return 'ck-en';
-    case 'ck-en':
-      return 'ck';
-  }
-}
-
-function resolveMorphKind(from: ParticleScene, to: ParticleScene): MorphKind {
-  const fromMode = sceneToMode(from);
-  const toMode = sceneToMode(to);
-  if (fromMode !== toMode) {
-    return toMode === '测控' ? 'sweep-right' : 'sweep-left';
-  }
-  return to === 'cpp-concepts' || to === 'ck-en' ? 'expand' : 'collapse';
-}
-
-function defaultMorphKindForScene(scene: ParticleScene): MorphKind {
-  if (scene === 'cpp-concepts' || scene === 'ck-en') return 'expand';
-  return scene === 'ck' ? 'sweep-right' : 'sweep-left';
-}
-
-function getSceneAriaLabel(scene: ParticleScene): string {
-  switch (scene) {
-    case 'cpp':
-      return '交互粒子雕塑：C++。单击打散重组，双击展开 C++ 与 AI 概念词云。';
-    case 'cpp-concepts':
-      return '交互粒子雕塑：C++ 与 AI 概念词云（Vibe Coding、LLM、Pointer、Class、Prompt、Context、Thread）。单击打散，双击收起回 C++。';
-    case 'ck':
-      return '交互粒子雕塑：测控。单击打散重组，双击展开测控技术与仪器英文全称。';
-    case 'ck-en':
-      return '交互粒子雕塑：Measurement & Control Tech & Instrumentation。单击打散，双击切换回测控。';
-  }
-}
-
-function computeSortKey(
-  x: number,
-  y: number,
-  W: number,
-  H: number,
-  step: number,
-  morphKind: MorphKind,
-): number {
-  if (morphKind === 'expand' || morphKind === 'collapse') {
-    const cx = x - W * 0.5;
-    const cy = y - H * 0.5;
-    return (
-      Math.atan2(cy, cx) * 180 +
-      Math.hypot(cx, cy) * 0.12 +
-      (Math.random() - 0.5) * step * 2
-    );
-  }
-  return x * 1.15 + y * 0.35 + (Math.random() - 0.5) * step * 6;
-}
-
-function sampleConceptConstellation(
-  octx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
-  density: ParticleDensity,
-  morphKind: MorphKind,
-): SamplePoint[] {
-  const isCompact = W < 480;
-  const safeTop = W < 640 ? 50 : 34;
-  const safeBottom = H - (isCompact ? 14 : W < 640 ? 16 : 22);
-  const usableH = Math.max(76, safeBottom - safeTop);
-
-  const rows: ConceptWordSpec[][] = isCompact
-    ? [
-        [
-          { text: 'LLM', rx: 0.17, ryFrac: 0.12, scale: 0.88, accentChance: 0.12 },
-          { text: 'Pointer', rx: 0.49, ryFrac: 0.12, scale: 0.88, accentChance: 0.08 },
-          { text: 'Class', rx: 0.84, ryFrac: 0.12, scale: 0.88, accentChance: 0.08 },
-        ],
-        [{ text: 'Vibe Coding', rx: 0.5, ryFrac: 0.5, scale: 1.24, accentChance: 0.36 }],
-        [
-          { text: 'Prompt', rx: 0.18, ryFrac: 0.86, scale: 0.86, accentChance: 0.1 },
-          { text: 'Context', rx: 0.52, ryFrac: 0.86, scale: 0.86, accentChance: 0.1 },
-          { text: 'Thread', rx: 0.84, ryFrac: 0.86, scale: 0.86, accentChance: 0.08 },
-        ],
-      ]
-    : [
-        [
-          { text: 'LLM', rx: 0.17, ryFrac: 0.18, scale: 0.9, accentChance: 0.12 },
-          { text: 'Pointer', rx: 0.48, ryFrac: 0.11, scale: 0.88, accentChance: 0.08 },
-          { text: 'Class', rx: 0.76, ryFrac: 0.24, scale: 0.9, accentChance: 0.08 },
-        ],
-        [{ text: 'Vibe Coding', rx: 0.5, ryFrac: 0.52, scale: 1.32, accentChance: 0.36 }],
-        [
-          { text: 'Prompt', rx: 0.2, ryFrac: 0.84, scale: 0.86, accentChance: 0.1 },
-          { text: 'Context', rx: 0.52, ryFrac: 0.9, scale: 0.86, accentChance: 0.1 },
-          { text: 'Thread', rx: 0.83, ryFrac: 0.82, scale: 0.86, accentChance: 0.08 },
-        ],
-      ];
-
-  const baseSize = isCompact
-    ? Math.min(usableH * 0.21, W * 0.068)
-    : Math.min(usableH * 0.19, W * 0.042);
-
-  const fontFamily = isCompact
-    ? '"Inter", system-ui, sans-serif'
-    : '"JetBrains Mono", "Inter", system-ui, sans-serif';
-  const step = isCompact
-    ? Math.max(1.35, 1.65 / density)
-    : Math.max(W < 640 ? 1.85 : 2.4, (W < 640 ? 2.2 : 3.2) / density);
-  const dotFactor = isCompact ? 0.8 : 0.72;
-  const targets: SamplePoint[] = [];
-
-  for (const row of rows) {
-    let widthsSum = 0;
-    const rawSizes = row.map((item) => Math.max(11, baseSize * item.scale));
-    for (let i = 0; i < row.length; i++) {
-      octx.font = `800 ${rawSizes[i]}px ${fontFamily}`;
-      widthsSum += octx.measureText(row[i].text).width;
-    }
-
-    const maxAllowed =
-      row.length === 1
-        ? W * 0.78
-        : Math.max(40, W * 0.84 - (row.length - 1) * W * 0.055);
-    const rowFit = widthsSum > 0 ? Math.min(1, maxAllowed / widthsSum) : 1;
-
-    for (let i = 0; i < row.length; i++) {
-      const item = row[i];
-      const fontSize = Math.max(10.5, rawSizes[i] * rowFit);
-      octx.font = `800 ${fontSize}px ${fontFamily}`;
-      const measured = octx.measureText(item.text);
-      const textW = measured.width;
-      const halfW = textW * 0.5;
-      const cx = Math.max(halfW + 10, Math.min(W - halfW - 10, W * item.rx));
-      const cy = Math.max(
-        safeTop + fontSize * 0.55,
-        Math.min(safeBottom - fontSize * 0.55, safeTop + usableH * item.ryFrac),
-      );
-
-      octx.clearRect(0, 0, W, H);
-      octx.textAlign = 'center';
-      octx.textBaseline = 'middle';
-      octx.fillText(item.text, cx, cy);
-
-      const bx = Math.max(0, Math.floor(cx - halfW - 4));
-      const by = Math.max(0, Math.floor(cy - fontSize * 0.75));
-      const bw = Math.min(W - bx, Math.ceil(textW + 8));
-      const bh = Math.min(H - by, Math.ceil(fontSize * 1.5));
-      if (bw <= 0 || bh <= 0) continue;
-
-      const data = octx.getImageData(bx, by, bw, bh).data;
-      const startX = Math.ceil(bx / step) * step;
-      const startY = Math.ceil(by / step) * step;
-
-      for (let y = startY; y < by + bh; y += step) {
-        const py = Math.min(bh - 1, Math.max(0, Math.round(y) - by));
-        for (let x = startX; x < bx + bw; x += step) {
-          const px = Math.min(bw - 1, Math.max(0, Math.round(x) - bx));
-          if (data[(py * bw + px) * 4 + 3] > 96) {
-            targets.push({
-              x,
-              y,
-              size: step * (Math.random() * 0.2 + dotFactor),
-              sortKey: computeSortKey(x, y, W, H, step, morphKind),
-              accentChance: item.accentChance,
-            });
-          }
-        }
-      }
-    }
-  }
-
-  targets.sort((a, b) => a.sortKey - b.sortKey);
-  return targets;
-}
-
-const sceneTargetCache = new Map<string, SamplePoint[]>();
-const MAX_CACHED_SCENE_TARGETS = 12;
-
-function sampleSceneTargets(
-  scene: ParticleScene,
-  W: number,
-  H: number,
-  density: ParticleDensity,
-  morphKind: MorphKind,
-): SamplePoint[] {
-  const key = `${scene}|${W}|${H}|${density}|${morphKind}`;
-  const cached = sceneTargetCache.get(key);
-  if (cached) {
-    sceneTargetCache.delete(key);
-    sceneTargetCache.set(key, cached);
-    return cached.map((point) => ({ ...point }));
-  }
-
-  const targets = rasterizeSceneTargets(scene, W, H, density, morphKind);
-  // A font that is still loading can change the glyph mask on the next paint.
-  if (targets.length && document.fonts?.status !== 'loading') {
-    if (sceneTargetCache.size === MAX_CACHED_SCENE_TARGETS) {
-      const oldest = sceneTargetCache.keys().next().value;
-      if (oldest !== undefined) sceneTargetCache.delete(oldest);
-    }
-    sceneTargetCache.set(key, targets);
-    return targets.map((point) => ({ ...point }));
-  }
-  return targets;
-}
-
-function rasterizeSceneTargets(
-  scene: ParticleScene,
-  W: number,
-  H: number,
-  density: ParticleDensity,
-  morphKind: MorphKind,
-): SamplePoint[] {
-  const off = document.createElement('canvas');
-  off.width = W;
-  off.height = H;
-  const octx = off.getContext('2d', { willReadFrequently: true });
-  if (!octx) return [];
-
-  if (scene === 'cpp-concepts') {
-    return sampleConceptConstellation(octx, W, H, density, morphKind);
-  }
-
-  if (scene === 'ck-en') {
-    const isCompact = W < 480;
-    const lines = isCompact
-      ? ['MEASUREMENT', 'INSTRUMENTATION']
-      : ['MEASUREMENT & CONTROL', 'TECH & INSTRUMENTATION'];
-
-    let fontSize = isCompact ? Math.min(H * 0.19, W * 0.088) : Math.min(H * 0.24, W * 0.056);
-    const fontFamily = isCompact
-      ? '"Inter", system-ui, sans-serif'
-      : '"JetBrains Mono", "Inter", system-ui, sans-serif';
-    octx.font = `800 ${fontSize}px ${fontFamily}`;
-    const maxLineW = Math.max(...lines.map((line) => octx.measureText(line).width));
-    if (maxLineW > W * 0.88 && maxLineW > 0) {
-      fontSize = Math.max(12, Math.floor(fontSize * ((W * 0.88) / maxLineW)));
-    }
-
-    octx.font = `800 ${fontSize}px ${fontFamily}`;
-    octx.textAlign = 'center';
-    octx.textBaseline = 'middle';
-
-    const centerY = isCompact ? H * 0.6 : H * 0.55;
-    const lineGap = fontSize * (isCompact ? 1.4 : 1.32);
-    octx.fillText(lines[0], W / 2, centerY - lineGap * 0.5);
-    octx.fillText(lines[1], W / 2, centerY + lineGap * 0.5);
-
-    const data = octx.getImageData(0, 0, W, H).data;
-    const step = isCompact
-      ? Math.max(1.4, 1.7 / density)
-      : Math.max(W < 640 ? 1.9 : 2.5, (W < 640 ? 2.4 : 3.3) / density);
-    const dotFactor = isCompact ? 0.78 : 0.72;
-    const targets: SamplePoint[] = [];
-
-    for (let y = 0; y < H; y += step) {
-      const py = Math.min(H - 1, Math.round(y));
-      for (let x = 0; x < W; x += step) {
-        const px = Math.min(W - 1, Math.round(x));
-        if (data[(py * W + px) * 4 + 3] > 96) {
-          targets.push({
-            x,
-            y,
-            size: step * (Math.random() * 0.2 + dotFactor),
-            sortKey: computeSortKey(x, y, W, H, step, morphKind),
-            accentChance: 0.09,
-          });
-        }
-      }
-    }
-
-    targets.sort((a, b) => a.sortKey - b.sortKey);
-    return targets;
-  }
-
-  const word: GlyphMode = scene === 'ck' ? '测控' : 'C++';
-  const baseGap = W < 640 ? 4 : 5;
-  const step = Math.max(2, Math.round(baseGap / density));
-  const size = word === 'C++' ? Math.min(H * 0.86, W * 0.34) : Math.min(H * 0.82, W * 0.42);
-  octx.font =
-    word === 'C++'
-      ? `800 ${size}px "JetBrains Mono", "Inter", system-ui, sans-serif`
-      : `900 ${size}px "Noto Serif SC", "Songti SC", "Microsoft YaHei", serif`;
-  octx.textAlign = 'center';
-  octx.textBaseline = 'middle';
-  octx.fillText(word, W / 2, H / 2 + size * 0.03);
-
-  const data = octx.getImageData(0, 0, W, H).data;
-  const targets: SamplePoint[] = [];
-
-  for (let y = 0; y < H; y += step) {
-    for (let x = 0; x < W; x += step) {
-      if (data[(y * W + x) * 4 + 3] > 128) {
-        targets.push({
-          x,
-          y,
-          size: step * (Math.random() * 0.32 + 0.52),
-          sortKey: computeSortKey(x, y, W, H, step, morphKind),
-          accentChance: 0.08,
-        });
-      }
-    }
-  }
-
-  targets.sort((a, b) => a.sortKey - b.sortKey);
-  return targets;
 }
 
 function assignParticleTarget(
@@ -456,9 +129,11 @@ export function HeroParticleCanvas() {
     let W = 0;
     let H = 0;
     let pts: Particle[] = [];
-    let density: ParticleDensity = loadTweaks().density;
+    let { density, motion } = loadTweaks();
     let running = false;
-    let visible = true;
+    let visible = typeof IntersectionObserver === 'undefined';
+    let wasReduced = false;
+    let pixelRatio = 0;
     let rafId = 0;
     let lastTime = 0;
     let rebuildTimer = 0;
@@ -466,21 +141,29 @@ export function HeroParticleCanvas() {
     let lastClick: { time: number; x: number; y: number } | null = null;
     let dblAnchor: { x: number; y: number } | null = null;
     let colors = { ink: 'black', accent: 'firebrick' };
+    let lastPalette: string | undefined;
     const pointer = { x: -1e4, y: -1e4 };
+    const isMotionDisabled = () => motion === 'off' || prefersReducedMotion();
 
     const readColors = () => {
-      if (disposed) return;
-      const cs = getComputedStyle(document.documentElement);
+      if (disposed) return false;
+      const root = document.documentElement;
+      const palette = `${root.dataset.theme}:${root.dataset.accent}`;
+      if (palette === lastPalette) return false;
+      lastPalette = palette;
+      const cs = getComputedStyle(root);
       colors = {
         ink: cs.getPropertyValue('--ink').trim() || cs.color || 'black',
         accent: cs.getPropertyValue('--accent').trim() || 'firebrick',
       };
+      return true;
     };
 
     const draw = () => {
       if (disposed || W < 40 || H < 40) return;
       ctx.clearRect(0, 0, W, H);
-      for (const isAccent of [false, true]) {
+      for (let pass = 0; pass < 2; pass++) {
+        const isAccent = pass === 1;
         ctx.fillStyle = isAccent ? colors.accent : colors.ink;
         let curAlpha = -1;
         for (let i = 0; i < pts.length; i++) {
@@ -524,21 +207,26 @@ export function HeroParticleCanvas() {
       const nextW = Math.floor(rect.width);
       const nextH = Math.floor(rect.height);
       if (nextW < 40 || nextH < 40) return;
-      if (mode === 'reflow' && !force && nextW === W && nextH === H && pts.length > 0) {
-        return;
-      }
+      const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(MAX_CANVAS_PIXELS / (nextW * nextH)));
+      const sameSize = nextW === W && nextH === H;
+      const unchanged = mode === 'reflow' && !force && sameSize && pts.length > 0;
+      if (unchanged && dpr === pixelRatio) return;
 
       W = nextW;
       H = nextH;
+      pixelRatio = dpr;
 
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const targetPixelW = W * dpr;
-      const targetPixelH = H * dpr;
+      const targetPixelW = Math.floor(W * dpr);
+      const targetPixelH = Math.floor(H * dpr);
       if (canvas.width !== targetPixelW || canvas.height !== targetPixelH) {
         canvas.width = targetPixelW;
         canvas.height = targetPixelH;
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (unchanged) {
+        draw();
+        return;
+      }
 
       const curScene = sceneRef.current;
       const targets = sampleSceneTargets(curScene, W, H, density, morphKind);
@@ -549,7 +237,7 @@ export function HeroParticleCanvas() {
         return;
       }
 
-      const reduced = prefersReducedMotion();
+      const reduced = isMotionDisabled();
       const sources = pts.filter((p) => !p.retiring || p.alpha > 0.2);
       if (morphKind === 'expand' || morphKind === 'collapse') {
         sources.sort((a, b) => {
@@ -669,6 +357,8 @@ export function HeroParticleCanvas() {
       const pointerActive = pointer.x > -1e3 && pointer.y > -1e3;
       const sizeLerp = 1 - Math.pow(0.84, dt);
       const idleDrag = Math.pow(0.92, dt);
+      const springDamping = Math.pow(0.85, dt);
+      const morphDamping = Math.pow(0.815, dt);
 
       let writeIdx = 0;
       for (let i = 0; i < pts.length; i++) {
@@ -701,7 +391,7 @@ export function HeroParticleCanvas() {
           }
           const isMorphing = p.morphMs > 0;
           const stiffness = isMorphing ? p.spring : 0.052;
-          const damping = Math.pow(isMorphing ? 0.815 : 0.85, dt);
+          const damping = isMorphing ? morphDamping : springDamping;
           p.vx = (p.vx + (p.hx - p.x) * stiffness * dt) * damping;
           p.vy = (p.vy + (p.hy - p.y) * stiffness * dt) * damping;
         }
@@ -735,33 +425,27 @@ export function HeroParticleCanvas() {
 
     const syncLoop = () => {
       if (disposed) return;
-      const reduced = prefersReducedMotion();
-      const shouldRun = visible && !reduced;
-      if (shouldRun && !running) {
-        running = true;
+      const reduced = isMotionDisabled();
+      const shouldRun = visible && !document.hidden && !reduced;
+      if (shouldRun !== running) {
+        running = shouldRun;
         lastTime = 0;
-        rafId = window.requestAnimationFrame(loop);
-      } else if (!shouldRun) {
-        running = false;
-        lastTime = 0;
-        window.cancelAnimationFrame(rafId);
-        if (reduced) {
-          pts = pts.filter((p) => !p.retiring);
-          for (const p of pts) {
-            p.x = p.hx;
-            p.y = p.hy;
-            p.vx = 0;
-            p.vy = 0;
-            p.s = p.ts;
-            p.alpha = 1;
-            p.delayMs = 0;
-            p.morphMs = 0;
-            p.swirlVx = 0;
-            p.swirlVy = 0;
-          }
-          draw();
-        }
+        if (shouldRun) rafId = window.requestAnimationFrame(loop);
+        else window.cancelAnimationFrame(rafId);
       }
+      if (reduced && !wasReduced) {
+        pts = pts.filter((p) => !p.retiring);
+        for (const p of pts) {
+          p.x = p.hx;
+          p.y = p.hy;
+          p.vx = p.vy = 0;
+          p.s = p.ts;
+          p.alpha = 1;
+          p.delayMs = p.morphMs = p.swirlVx = p.swirlVy = 0;
+        }
+        draw();
+      }
+      wasReduced = reduced;
     };
 
     const onPointerMove = (e: PointerEvent) => {
@@ -781,7 +465,7 @@ export function HeroParticleCanvas() {
       pointer.y = -1e4;
     };
     const explodeAt = (cx: number, cy: number) => {
-      if (disposed || prefersReducedMotion()) return;
+      if (disposed || isMotionDisabled()) return;
       for (const p of pts) {
         const angle = Math.atan2(p.y - cy, p.x - cx);
         const impulse = 10 + Math.random() * 18;
@@ -820,7 +504,7 @@ export function HeroParticleCanvas() {
 
       lastClick = { time: now, x: cx, y: cy };
       dblAnchor = null;
-      if (prefersReducedMotion()) return;
+      if (isMotionDisabled()) return;
       window.clearTimeout(clickTimer);
       clickTimer = window.setTimeout(() => {
         clickTimer = 0;
@@ -839,20 +523,20 @@ export function HeroParticleCanvas() {
 
     rebuildRef.current = build;
 
-    const io = new IntersectionObserver(([entry]) => {
-      if (disposed) return;
-      visible = Boolean(entry?.isIntersecting);
+    const io = typeof IntersectionObserver === 'undefined' ? undefined : new IntersectionObserver((entries) => {
+      visible = entries.at(-1)?.isIntersecting ?? visible;
       syncLoop();
     });
-    io.observe(canvas);
+    io?.observe(canvas);
 
-    const ro = new ResizeObserver(scheduleBuild);
-    ro.observe(wrap);
+    const ro = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(scheduleBuild);
+    ro?.observe(wrap);
+    window.addEventListener('resize', scheduleBuild, { passive: true });
+    document.addEventListener('visibilitychange', syncLoop);
 
     const mo = new MutationObserver(() => {
       if (disposed) return;
-      readColors();
-      draw();
+      if (readColors()) draw();
       syncLoop();
     });
     mo.observe(document.documentElement, {
@@ -860,14 +544,15 @@ export function HeroParticleCanvas() {
       attributeFilter: ['data-theme', 'data-accent', 'data-motion'],
     });
 
-    const onTweaks = () => {
+    const onTweaks = (event: Event) => {
       if (disposed) return;
-      const t = loadTweaks();
+      const t = (event as CustomEvent<TweaksState>).detail ?? loadTweaks();
       const densityChanged = t.density !== density;
       density = t.density;
-      readColors();
+      motion = t.motion;
+      const paletteChanged = readColors();
       if (densityChanged) build('reflow', true);
-      else draw();
+      else if (paletteChanged) draw();
       syncLoop();
     };
     window.addEventListener(TWEAKS_EVENT, onTweaks);
@@ -900,9 +585,11 @@ export function HeroParticleCanvas() {
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(rebuildTimer);
       window.clearTimeout(clickTimer);
-      io.disconnect();
-      ro.disconnect();
+      io?.disconnect();
+      ro?.disconnect();
       mo.disconnect();
+      window.removeEventListener('resize', scheduleBuild);
+      document.removeEventListener('visibilitychange', syncLoop);
       window.removeEventListener(TWEAKS_EVENT, onTweaks);
       mql?.removeEventListener('change', syncLoop);
       canvas.removeEventListener('pointermove', onPointerMove);

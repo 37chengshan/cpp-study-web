@@ -93,13 +93,21 @@ export function measureLedge(ledge: ScannedLedge, win: Window, safeTop: number):
   return measured;
 }
 
-export function scanVisibleLedges(doc: Document, win: Window): ScannedLedge[] {
-  const safeTop = getVisibleRect(doc.querySelector('.topbar'), win)?.bottom ?? 0;
-  const fixed: ScannedLedge[] = [];
+export function getTweaksLedgeCandidates(doc: Document): ScannedLedge[] {
+  const candidates: ScannedLedge[] = [];
   for (const [id, narrow, priority] of [[TWEAKS_DRAWER, false, 30], [TWEAKS_TRIGGER, true, 20]] as const) {
     const element = doc.querySelector(`.${id}`);
-    if (!element) continue;
-    const ledge = measureLedge({ id, kind: 'fixed', left: 0, right: 0, top: 0, height: 0, priority, narrow, element }, win, safeTop);
+    if (element) candidates.push({ id, kind: 'fixed', left: 0, right: 0, top: 0, height: 0, priority, narrow, element });
+  }
+  return candidates;
+}
+
+export function scanVisibleLedges(
+  doc: Document, win: Window, safeTop = getVisibleRect(doc.querySelector('.topbar'), win)?.bottom ?? 0,
+): ScannedLedge[] {
+  const fixed: ScannedLedge[] = [];
+  for (const candidate of getTweaksLedgeCandidates(doc)) {
+    const ledge = measureLedge(candidate, win, safeTop);
     if (ledge) fixed.push(ledge);
   }
 

@@ -116,6 +116,10 @@ function SectionStudyContent({ chapter, section }: { chapter: ChapterCatalogEntr
     chapter.sections[chapter.sections.length - 1]?.id === section.id;
 
   const { prev, next } = getAdjacentCatalogSections(section.id);
+  const continueStudy = () => {
+    markSectionComplete(section.id);
+    navigate(next ? `/study/${next.chapter.id}/${next.section.id}` : '/mock');
+  };
   const chapterQuestionCount = QUESTION_IDS_BY_CHAPTER[chapter.id].length;
 
   const labMeta = section.labId ? getLabMetaById(section.labId) : undefined;
@@ -123,6 +127,14 @@ function SectionStudyContent({ chapter, section }: { chapter: ChapterCatalogEntr
   const checklistDoneCount = chapterContent?.checklist.filter((item) =>
     state.checklistDoneIds.includes(item.id)
   ).length ?? 0;
+  const checklist = chapterContent && (
+    <SelfChecklistCard
+      chapterTitle={chapter.title}
+      items={chapterContent.checklist}
+      doneIds={state.checklistDoneIds}
+      onToggleItem={toggleChecklistItem}
+    />
+  );
 
   const toggleTocChapter = (chId: ChapterId) => {
     setTocOpenChapters((prev) =>
@@ -388,14 +400,7 @@ function SectionStudyContent({ chapter, section }: { chapter: ChapterCatalogEntr
             )}
 
             {/* Chapter 1-Minute Closed-Book Self Checklist */}
-            {isLastSectionOfChapter ? (
-              <SelfChecklistCard
-                chapterTitle={chapter.title}
-                items={chapterContent.checklist}
-                doneIds={state.checklistDoneIds}
-                onToggleItem={toggleChecklistItem}
-              />
-            ) : (
+            {isLastSectionOfChapter ? checklist : (
               <div style={{ marginTop: 30 }}>
                 <button
                   type="button"
@@ -407,14 +412,7 @@ function SectionStudyContent({ chapter, section }: { chapter: ChapterCatalogEntr
                     ? '收起本章 1 分钟自检清单'
                     : `展开本章 1 分钟自检清单 (${checklistDoneCount}/${chapterContent.checklist.length})`}
                 </button>
-                {showMidChecklist && (
-                  <SelfChecklistCard
-                    chapterTitle={chapter.title}
-                    items={chapterContent.checklist}
-                    doneIds={state.checklistDoneIds}
-                    onToggleItem={toggleChecklistItem}
-                  />
-                )}
+                {showMidChecklist && checklist}
               </div>
             )}
           </>
@@ -472,41 +470,21 @@ function SectionStudyContent({ chapter, section }: { chapter: ChapterCatalogEntr
             <div style={{ flex: '1 1 240px' }} />
           )}
 
-          {next ? (
-            <button
-              type="button"
-              className="study-nav-card"
-              style={{ alignItems: 'flex-end', textAlign: 'right' }}
-              onClick={() => {
-                markSectionComplete(section.id);
-                navigate(`/study/${next.chapter.id}/${next.section.id}`);
-              }}
-            >
-              <span style={{ fontSize: 12.5, color: 'var(--accent)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                学完本节并继续下一节 <ArrowRight size={13} />
-              </span>
-              <span style={{ fontFamily: 'var(--serif)', fontSize: 17 }}>
-                {formatSectionHeading(next.chapter.order, next.section.order, next.section.title)}
-              </span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="study-nav-card"
-              style={{ alignItems: 'flex-end', textAlign: 'right' }}
-              onClick={() => {
-                markSectionComplete(section.id);
-                navigate('/mock');
-              }}
-            >
-              <span style={{ fontSize: 12.5, color: 'var(--success)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                全书 12 章收官 · 打卡并进模拟卷 <ArrowRight size={13} />
-              </span>
-              <span style={{ fontFamily: 'var(--serif)', fontSize: 17 }}>
-                进入 100 分全真模拟卷大厅
-              </span>
-            </button>
-          )}
+          <button
+            type="button"
+            className="study-nav-card"
+            style={{ alignItems: 'flex-end', textAlign: 'right' }}
+            onClick={continueStudy}
+          >
+            <span style={{ fontSize: 12.5, color: next ? 'var(--accent)' : 'var(--success)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              {next ? '学完本节并继续下一节' : '全书 12 章收官 · 打卡并进模拟卷'} <ArrowRight size={13} />
+            </span>
+            <span style={{ fontFamily: 'var(--serif)', fontSize: 17 }}>
+              {next
+                ? formatSectionHeading(next.chapter.order, next.section.order, next.section.title)
+                : '进入 100 分全真模拟卷大厅'}
+            </span>
+          </button>
         </nav>
       </article>
     </div>

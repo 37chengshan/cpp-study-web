@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { measureLedge, TWEAKS_DRAWER, TWEAKS_TRIGGER } from '../../pets/physics';
+import { getTweaksLedgeCandidates, measureLedge, TWEAKS_TRIGGER, type ScannedLedge } from '../../pets/physics';
 import {
   PET_CANVAS_FOOT, PET_CANVAS_HEIGHT, PET_CANVAS_WIDTH, readPetPalette, renderPetFrame,
   type ActivePetKind, type SpritePose,
@@ -46,22 +46,13 @@ interface DockTarget {
   isTrigger: boolean;
 }
 
-function measureDock(doc: Document, win: Window): DockTarget | null {
-  for (const [selector, id, narrow, priority] of [
-    ['.tweaks-drawer', TWEAKS_DRAWER, false, 30],
-    ['.tweaks-trigger', TWEAKS_TRIGGER, true, 20],
-  ] as const) {
-    const element = doc.querySelector(selector);
-    if (!element) continue;
-    const ledge = measureLedge(
-      { id, kind: 'fixed', left: 0, right: 0, top: 0, height: 0, priority, narrow, element },
-      win,
-      0,
-    );
-    if (ledge) {
+function measureDock(candidates: ScannedLedge[], win: Window): DockTarget | null {
+  for (const candidate of candidates) {
+    const ledge = measureLedge(candidate, win, 0);
+    if (ledge?.element) {
       return {
-        element,
-        isTrigger: id === TWEAKS_TRIGGER,
+        element: ledge.element,
+        isTrigger: ledge.id === TWEAKS_TRIGGER,
         x: Math.round((ledge.left + ledge.right) / 2),
         y: Math.round(ledge.top) - PET_CANVAS_FOOT + PET_CANVAS_HEIGHT / 2,
       };
@@ -85,7 +76,8 @@ export function BootSplash({ isHome, openingPet, onExiting, onLanded, onComplete
   const [scan, setScan] = useState<BootScan>({ phase: 'intro-1', currentIdx: 0, hops: 0 });
   const [settled, setSettled] = useState(false);
   const [curtainFading, setCurtainFading] = useState(false);
-  const [spriteTick, setSpriteTick] = useState(0);
+  const spriteTick = useRef(0);
+  const paintSlots = useRef<(() => void) | null>(null);
   const [readiness, setReadiness] = useState({ fonts: false, page: false });
   const [timedOut, setTimedOut] = useState(false);
   const [landing, setLanding] = useState<DockTarget | null>(null);
@@ -110,30 +102,26 @@ export function BootSplash({ isHome, openingPet, onExiting, onLanded, onComplete
   useEffect(() => {
     if (exiting) return;
     const timer = window.setInterval(() => {
-      setSpriteTick((current) => current + 1);
+      spriteTick.current++;
+      paintSlots.current?.();
     }, SPRITE_TICK_MS);
     return () => window.clearInterval(timer);
   }, [exiting]);
 
   useLayoutEffect(() => {
     const locked = scan.phase === 'docking' || scan.phase === 'returning' || exiting;
-    BOOT_SPLASH_SLOTS.forEach(({ kind }, index) => {
+    const paint = () => BOOT_SPLASH_SLOTS.forEach(({ kind }, index) => {
       const canvas = canvases.current[index];
       if (!canvas) return;
       const isPointed = scan.currentIdx === index;
       const isFarewell = exiting && index !== targetIdx;
-      const pose: SpritePose['pose'] = isFarewell
-        ? 'idle'
-        : !isPointed
-          ? 'idle'
-          : locked
-            ? 'action'
-            : scan.phase === 'scanning'
-              ? 'walk'
-              : 'idle';
-      const frameTick = isFarewell ? 0 : spriteTick + index;
-      const blink = isFarewell || (pose === 'idle' && (spriteTick + index * 5) % 16 === 0);
-      const breath = !isFarewell && pose === 'idle' && (spriteTick + index) % 6 >= 3;
+      const pose: SpritePose['pose'] = isPointed && !isFarewell
+        ? locked ? 'action' : scan.phase === 'scanning' ? 'walk' : 'idle'
+        : 'idle';
+      const tick = spriteTick.current;
+      const frameTick = isFarewell ? 0 : tick + index;
+      const blink = isFarewell || (pose === 'idle' && (tick + index * 5) % 16 === 0);
+      const breath = !isFarewell && pose === 'idle' && (tick + index) % 6 >= 3;
       const key = `${kind}:${pose}:${frameTick}:${blink ? 1 : 0}:${breath ? 1 : 0}`;
       if (slotSpriteKeys.current[index] === key) return;
       slotSpriteKeys.current[index] = key;
@@ -146,7 +134,10 @@ export function BootSplash({ isHome, openingPet, onExiting, onLanded, onComplete
         noShadow: true,
       });
     });
-  }, [scan.phase, scan.currentIdx, spriteTick, exiting]);
+    paintSlots.current = paint;
+    paint();
+    return () => { paintSlots.current = null; };
+  }, [scan.phase, scan.currentIdx, targetIdx, exiting]);
 
   useEffect(() => {
     if (exiting) return;
@@ -237,7 +228,8 @@ export function BootSplash({ isHome, openingPet, onExiting, onLanded, onComplete
 
     const source = canvases.current[targetIdx];
     const start = source?.getBoundingClientRect();
-    const end = measureDock(document, window);
+    const dockCandidates = getTweaksLedgeCandidates(document);
+    const end = measureDock(dockCandidates, window);
     const pet = flyingPet.current;
     const line = trail.current;
     if (!source || !start?.width || !end || !pet || !line) {
@@ -333,7 +325,7 @@ export function BootSplash({ isHome, openingPet, onExiting, onLanded, onComplete
     };
     const fly = (now: number) => {
       if (landed) return;
-      const liveDock = measureDock(document, window);
+      const liveDock = measureDock(dockCandidates, window);
       const elapsed = Math.max(0, now - startedAt);
       if (elapsed < TAKEOFF_MS) {
         if (liveDock) segTarget = liveDock;

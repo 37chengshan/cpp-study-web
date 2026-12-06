@@ -53,7 +53,12 @@ export function TopNav({
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
-    const syncScroll = () => setScrolled(window.scrollY > 4);
+    let previous: boolean | undefined;
+    const syncScroll = () => {
+      const next = window.scrollY > 4;
+      if (next !== previous) setScrolled(next);
+      previous = next;
+    };
     syncScroll();
     window.addEventListener('scroll', syncScroll, { passive: true });
     return () => window.removeEventListener('scroll', syncScroll);
@@ -62,8 +67,12 @@ export function TopNav({
     const header = topbarRef.current;
     if (!header) return;
     const root = document.documentElement;
-    const measure = () =>
-      root.style.setProperty('--topbar-height', `${header.getBoundingClientRect().height}px`);
+    let measuredHeight = -1;
+    const measure = () => {
+      const { height } = header.getBoundingClientRect();
+      if (height !== measuredHeight) root.style.setProperty('--topbar-height', `${height}px`);
+      measuredHeight = height;
+    };
     const observer = new ResizeObserver(measure);
     observer.observe(header);
     measure();

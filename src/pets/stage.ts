@@ -58,7 +58,8 @@ export function createPetStage(
   let reduced = prefersReducedMotion();
   let ledges: ScannedLedge[] = [];
   let topbar: Bounds | null = null;
-  let drawer: Bounds | null = null;
+  let drawer: ScannedLedge | undefined;
+  const occluders: Bounds[] = [];
   let scrollAtScan = 0;
   let host: ScannedLedge | null = null;
   let flight: Flight | null = null;
@@ -89,11 +90,13 @@ export function createPetStage(
   routeObserver?.observe(routeView!, { childList: true, subtree: true });
 
   function scan() {
-    ledges = scanVisibleLedges(doc, win);
-    scrollAtScan = win.scrollY;
     topbar = getVisibleRect(doc.querySelector('.topbar'), win);
-    const drawerLedge = ledges.find(({ id }) => id === TWEAKS_DRAWER);
-    drawer = drawerLedge ? { ...drawerLedge, bottom: drawerLedge.top + drawerLedge.height } : null;
+    ledges = scanVisibleLedges(doc, win, topbar?.bottom ?? 0);
+    scrollAtScan = win.scrollY;
+    drawer = ledges.find(({ id }) => id === TWEAKS_DRAWER);
+    occluders.length = 0;
+    if (topbar) occluders.push(topbar);
+    if (drawer) occluders.push({ ...drawer, bottom: drawer.top + drawer.height });
   }
 
   function getFloor(): Landing<ScannedLedge> {
@@ -119,18 +122,19 @@ export function createPetStage(
   }
 
   function landAtDock(now: number) {
-    const ledge = ledges.find(({ id }) => id === (drawer ? TWEAKS_DRAWER : TWEAKS_TRIGGER));
+    const ledge = drawer ?? ledges.find(({ id }) => id === TWEAKS_TRIGGER);
     land(ledge ? { ledge, x: (ledge.left + ledge.right) / 2 } : getFloor(), now);
   }
 
   function findLanding(from: PetPoint, to: PetPoint) {
     const offset = win.scrollY - scrollAtScan;
-    const occluders = [topbar, drawer].filter((bounds): bounds is Bounds => bounds !== null);
-    const candidates = ledges.map((ledge) => ledge.kind === 'doc' && offset
+    let candidates = offset ? ledges.map((ledge) => ledge.kind === 'doc'
       ? { ...ledge, top: ledge.top - offset }
-      : ledge);
-    const checked = new Set<string>();
+      : ledge) : ledges;
     let hit = findSweptLandingLedge(from, to, candidates, occluders);
+    if (hit?.ledge.kind !== 'doc') return hit;
+    if (candidates === ledges) candidates = ledges.slice();
+    const checked = new Set<string>();
     // A cached line can move or disappear behind a nested scroller or an accordion.
     // Verify only the document line the pet is actually about to land on.
     while (hit?.ledge.kind === 'doc' && !checked.has(hit.ledge.id)) {
@@ -138,7 +142,8 @@ export function createPetStage(
       checked.add(ledge.id);
       const index = candidates.indexOf(ledge);
       const measured = measureLedge(ledge, win, topbar?.bottom ?? 0);
-      candidates.splice(index, 1, ...(measured ? [measured] : []));
+      if (measured) candidates[index] = measured;
+      else candidates.splice(index, 1);
       hit = findSweptLandingLedge(from, to, candidates, occluders);
     }
     return hit;
@@ -171,23 +176,29 @@ export function createPetStage(
     if (reduced) settleFlight(now);
   }
 
-  function followHost(rescanOnDetach = true) {
+  function updateHost(rescanOnDetach: boolean, now: number) {
     if (!host) return;
     const updated = measureLedge(host, win, topbar?.bottom ?? 0);
     if (!updated) {
       // Normal scrolling only remeasures the current host. When that host is lost,
       // capture the newly visible landing lines once as the falling phase starts.
       if (rescanOnDetach) scan();
-      beginFall(win.performance.now());
-      wake();
-      return;
+      beginFall(now);
+      return 'detached';
     }
     const x = host.narrow ? (updated.left + updated.right) / 2 : clampToLedge(point.x + updated.left - host.left, updated);
     if (x === point.x && updated.top === point.y && updated.right === host.right && updated.left === host.left) return;
     point.x = x;
     point.y = updated.top;
     setHost(updated);
-    render(win.performance.now());
+    return 'moved';
+  }
+
+  function followHost(rescanOnDetach = true) {
+    const now = win.performance.now();
+    const change = updateHost(rescanOnDetach, now);
+    if (change === 'detached') wake();
+    else if (change === 'moved') render(now);
   }
 
   function refreshRoute() {
@@ -197,13 +208,16 @@ export function createPetStage(
   }
 
   function onResize() {
+    const now = win.performance.now();
     scan();
-    followHost(false);
+    const change = updateHost(false, now);
+    const shouldWake = flight !== null || change === 'detached';
     if (flight) {
       point.x = clampToLedge(point.x, viewportLedge(win));
-      if (point.y > win.innerHeight) settleFlight(win.performance.now());
-      wake();
+      if (point.y > win.innerHeight) settleFlight(now);
     }
+    if (shouldWake) wake();
+    else if (change === 'moved') render(now);
   }
 
   function onScroll() {

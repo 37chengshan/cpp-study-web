@@ -287,3 +287,27 @@
 - **新增/修改范围**：`docs/PLAN.md`、`src/styles/tokens.css`、`src/styles/app.css`、`src/styles/pets.css`、`src/types/store.ts`、`src/utils/tweaks.ts`、`src/utils/sound.ts`、`src/utils/petCompanion.ts`、`src/pets/sprites.ts`、`src/pets/stage.ts`、`src/components/pets/PixelPetStage.tsx`、`src/components/layout/TopNav.tsx`、`src/components/layout/TweaksPanel.tsx`、`src/components/layout/BootSplash.tsx`、`src/components/labs/DeepShallowCopyLab.tsx`、`src/store/StudyStoreContext.tsx`、`src/pages/LabsHubPage.tsx`、`src/pages/MockExamPage.tsx`、`src/App.tsx`、`tests/pixelPets.test.ts`、`tests/sound.test.ts`、`tests/petCompanion.test.ts`。
 - **禁止修改**：`GEMINI.md`、`AGENTS.md`、`src/data/*`。
 - **验收门禁**：`npm test` 与 `npx tsc --noEmit` 全通过、`src/styles/tokens.css` 外 0 裸 `#hex`、CSS 0 处 `transition: all`、双 base 构建仅静态预载 `vendor`、Chrome 多视口（`1440×900` / `1280×800` / `1024×768` / `390×844` / `320×568`）验证居中/等距/气泡/0 溢出，并通过 Codex 独立审计（≤ 2 轮）。
+
+---
+
+## 11. 零视觉/零功能变更的代码简化、性能优化与多轮严格复审
+
+> Clean Base：`a9a2548`；已获用户回复「确认开工」授权：在不改变任何功能与所有前端视觉设计的前提下，大幅简化代码结构、提升流畅度并消除卡顿，核心重构与多轮（至多 3 轮）全端/手机端独立审查交由 GPT（Codex）执行；并在 `README.md` 目录说明中署名 **Claude** 贡献。
+
+### 1. 红线约束（绝对不可违背）
+- **功能 100% 不变**：全部路由、刷题自测、手写题草稿/自评、错题本、全真模拟卷、7 个交互实验室与代码追踪器、20 天路线、云同步与导入导出、像素桌宠（含徽章/气泡/深夜彩蛋）、纯 Web Audio 开关与三级连对音效、代码开屏动画与主题/配色/动效设置保持完全一致行为。
+- **前端设计与视觉 100% 不变**：计算样式、间距、配色、字体、文案、气泡样式、圆角阴影、响度与包络音色、`Tweaks` 面板与移动端 2 行居中顶栏均不可视觉退化。
+- **禁改文件**：`GEMINI.md`、`AGENTS.md`、`src/data/*` 严禁修改；严禁引入外部音频或未声明的第三方包；`src/styles/tokens.css` 外 0 裸 `#hex`；`src/styles/` 中 0 处 `transition: all`；0 敏感凭证。
+
+### 2. 结构精简与性能提速范围
+- **样式清理合并**：精简合并 [app.css](file:///D:/Projects/cpp-study-web/src/styles/app.css) 冗余/重复规则与断点，保持全部计算样式一致。
+- **热点画布防卡顿**：重构 [HeroParticleCanvas.tsx](file:///D:/Projects/cpp-study-web/src/components/home/HeroParticleCanvas.tsx)，在画布移出视口（`IntersectionObserver`）或页面不可见（`visibilitychange`）时自动暂停 `rAF`；消除每帧高频临时对象 GC 分配，合理约束高分屏过度绘制并保留全部交互观感。
+- **高频重渲染隔离与持久化减负**：
+  - 将 [HomePage.tsx](file:///D:/Projects/cpp-study-web/src/pages/HomePage.tsx) 每秒刷新的倒计时抽离为独立叶子组件，避免每秒带动整页重绘；
+  - 优化 [StudyStoreContext.tsx](file:///D:/Projects/cpp-study-web/src/store/StudyStoreContext.tsx) 中手写题草稿输入等高频更新的 `localStorage` 序列化与上下文重渲染开销（同步内存状态 API 及旧单测语义 100% 保持，需确保页面切换/卸载/失焦或 `flush` 时不丢草稿）。
+- **大模块结构简化与主线程体检**：清理 [MockExamPage.tsx](file:///D:/Projects/cpp-study-web/src/pages/MockExamPage.tsx)、[SectionStudyPage.tsx](file:///D:/Projects/cpp-study-web/src/pages/SectionStudyPage.tsx)、[LinkedListJosephusLab.tsx](file:///D:/Projects/cpp-study-web/src/components/labs/LinkedListJosephusLab.tsx)、[PointerMemoryLab.tsx](file:///D:/Projects/cpp-study-web/src/components/labs/PointerMemoryLab.tsx)、[App.tsx](file:///D:/Projects/cpp-study-web/src/App.tsx)、[BootSplash.tsx](file:///D:/Projects/cpp-study-web/src/components/layout/BootSplash.tsx)、[stage.ts](file:///D:/Projects/cpp-study-web/src/pets/stage.ts) 等超长文件的重复逻辑与死代码；排查 scroll/resize 中潜在强制同步布局（layout thrashing），确保静态页面空闲 `0 rAF`、双路径构建仅静态预载 `vendor`。
+- **`README.md` 署名补充**：完善仓库目录说明（补充 `src/`、`tests/`、`.github/`），并明确写上 **Claude** 的功劳（交替审计、动效设计与交互组件思路、温润排版与微音效灵感等）。
+
+### 3. 多轮独立严格审查标准（最多 3 轮）
+- **独立双工位**：Refactor Engineer（修改与自测）与 Independent Reviewer（只读审查 + Headless Chrome 实测）分离派发。
+- **全页面 Chrome 核查（重中之重：手机端）**：在手机 `320×568`、`390×844`、`430×932` 与桌面 `1024×768`、`1280×800`、`1440×900`（浅/深色）逐一核查 `#/`、`#/study/ch01/ch01-1`、`#/labs`（7 个实验台 + 追踪器）、`#/quiz`、`#/mistakes`、`#/mock`、`#/roadmap` 及搜索/云同步/Tweaks 弹窗，确认无遮挡、无元素缺失、无空白或丢失页、无横向溢出、无控制台报错、离线视口 `HeroParticleCanvas` 暂停 `rAF` 且静态页空闲 `0 rAF`。

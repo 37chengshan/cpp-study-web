@@ -11,7 +11,7 @@ export function useLabMotion(step: string | number, error = false) {
     const prior = previousPoses.current;
     const next = new Map<string, ObjectPose>();
     previousPoses.current = next;
-    root.querySelectorAll<SVGGraphicsElement | HTMLElement>('[data-lab-object]').forEach((element) => {
+    const objects = Array.from(root.querySelectorAll<SVGGraphicsElement | HTMLElement>('[data-lab-object]'), (element) => {
       const key = element.getAttribute('data-lab-object') ?? '';
       const box = element instanceof SVGElement ? (element as SVGGraphicsElement).getBBox() : element.getBoundingClientRect();
       const rawRotation = element.getAttribute('data-lab-rotation');
@@ -19,9 +19,14 @@ export function useLabMotion(step: string | number, error = false) {
       const poseX = isCenteredSvg ? box.x + box.width / 2 : box.x;
       const poseY = isCenteredSvg ? box.y + box.height / 2 : box.y;
       const pose = { x: poseX, y: poseY, text: element.textContent ?? '', opacity: element.getAttribute('opacity'), rotation: rawRotation === null ? null : Number(rawRotation) };
-      const from = prior.get(key);
       next.set(key, pose);
-      if (reduced || !prior.size) return;
+      return { element, pose, from: prior.get(key) };
+    });
+    if (reduced || !prior.size) return;
+    const links = Array.from(root.querySelectorAll<SVGPathElement>('path[data-lab-link]'),
+      (link) => ({ link, length: link.getTotalLength() }));
+
+    objects.forEach(({ element, pose, from }) => {
       if (pose.rotation !== null) {
         if (from?.rotation !== null && from?.rotation !== undefined && from.rotation !== pose.rotation) {
           gsap.fromTo(element, { rotation: from.rotation - pose.rotation }, { rotation: 0, transformOrigin: '0% 50%', duration: 0.35, ease: 'power2.out', clearProps: 'transform' });
@@ -47,9 +52,7 @@ export function useLabMotion(step: string | number, error = false) {
         gsap.from(element, { scale: 1.04, opacity: 0.58, transformOrigin: 'center', duration: 0.4, clearProps: 'opacity,transform' });
       }
     });
-    if (reduced || !prior.size) return;
-    root.querySelectorAll<SVGPathElement>('path[data-lab-link]').forEach((link) => {
-      const length = link.getTotalLength();
+    links.forEach(({ link, length }) => {
       if (!length) return;
       gsap.fromTo(link, { strokeDasharray: length, strokeDashoffset: length }, {
         strokeDashoffset: 0, duration: 0.44, ease: 'power2.out', clearProps: 'strokeDasharray,strokeDashoffset',
@@ -63,6 +66,14 @@ export function useLabMotion(step: string | number, error = false) {
     }
   }, [step, error]);
   return scope;
+}
+
+export function LabArrowMarker({ id, fill = 'var(--accent)' }: { id: string; fill?: string }) {
+  return (
+    <marker id={id} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 8 5 L 0 9 z" fill={fill} />
+    </marker>
+  );
 }
 
 export function LabMorphLink({ d, ...props }: ComponentPropsWithoutRef<'path'> & { d: string }) {

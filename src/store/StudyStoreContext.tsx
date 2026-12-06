@@ -1,12 +1,11 @@
 import {
-  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode,
+  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode,
 } from 'react';
 import {
   getMistakeBookStatus, gradeChoiceQuestion, mergeProgressStates, parseProgressBackup, scoreCodingRubric,
   serializeProgressBackup,
 } from '../engine';
 import { createDefaultProgressState, isExamDate, parseProgressState } from '../engine/progress';
-import type { ActivePetKind } from '../pets/sprites';
 import type { QuestionProgressRecord, StudyProgressState, StudyStoreContextValue } from '../types';
 import {
   emitPetReaction, getPetCheerText, getUnlockedPetBadges, PET_BADGE_META, PET_MISTAKE_TEXT,
@@ -24,6 +23,7 @@ export const PENDING_MISTAKE_REDO_STORAGE_KEY = 'cpp-study-web:pending-mistake-r
 export const DEFAULT_PROGRESS_STATE = createDefaultProgressState();
 const SYNC_DELAY_MS = 1_200;
 const SYNC_TIMEOUT_MS = 15_000;
+const DRAFT_SAVE_DELAY_MS = 300;
 const NO_ANSWER_TIMESTAMP = new Date(0).toISOString();
 const LEGACY_BOOK_TIMESTAMP = new Date(1).toISOString();
 
@@ -31,7 +31,9 @@ function nextWrongEventId(now: string): string {
   const suffix = globalThis.crypto?.randomUUID?.().slice(0, 8) ?? Math.random().toString(36).slice(2, 10);
   return `${now}:${suffix}`;
 }
-const StudyStoreContext = createContext<StudyStoreContextValue | null>(null);
+type StoreControls = Omit<StudyStoreContextValue, 'state'>;
+const ProgressContext = createContext<ReturnType<typeof createProgressStore> | null>(null);
+const StoreControlsContext = createContext<StoreControls | null>(null);
 
 function readStorage(key: string): string | null {
   try {
@@ -62,16 +64,52 @@ function loadProgress(): StudyProgressState {
   return theme === 'light' || theme === 'dark' ? { ...state, theme } : state;
 }
 
-function persistProgress(state: StudyProgressState) {
-  writeStorage(PROGRESS_STORAGE_KEY, JSON.stringify(state));
-  writeStorage(THEME_STORAGE_KEY, state.theme);
+function applyTheme(theme: StudyProgressState['theme']) {
+  writeStorage(THEME_STORAGE_KEY, theme);
   if (typeof document !== 'undefined') {
-    document.documentElement.dataset.theme = state.theme;
+    document.documentElement.dataset.theme = theme;
     const themeColor = getComputedStyle(document.documentElement).getPropertyValue('--theme-color').trim();
     if (themeColor) {
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
     }
   }
+}
+
+function createProgressStore() {
+  let state = loadProgress();
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  const listeners = new Set<() => void>();
+  const persist = () => {
+    clearTimeout(pending);
+    pending = undefined;
+    writeStorage(PROGRESS_STORAGE_KEY, JSON.stringify(state));
+  };
+  return {
+    get: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    initialize() {
+      persist();
+      applyTheme(state.theme);
+    },
+    flushDraft() {
+      if (pending !== undefined) persist();
+    },
+    replace(value: StudyProgressState, isDraft = false) {
+      const previousTheme = state.theme;
+      state = value;
+      if (isDraft) {
+        clearTimeout(pending);
+        pending = setTimeout(persist, DRAFT_SAVE_DELAY_MS);
+      } else {
+        persist();
+        if (value.theme !== previousTheme) applyTheme(value.theme);
+      }
+      for (const listener of listeners) listener();
+    },
+  };
 }
 
 function toggle<T>(values: T[], value: T): T[] {
@@ -99,6 +137,25 @@ function playCorrectTierSound(streak: number) {
   }
 }
 
+function cheerPet() {
+  const { pet } = loadTweaks();
+  emitPetReaction({ mood: 'cheer', text: getPetCheerText(pet === 'off' ? 'crab' : pet) });
+}
+
+function wasMistake(record: QuestionProgressRecord | undefined, pendingRedo: boolean) {
+  return pendingRedo || record?.status === 'mistake' || (
+    record?.mistakeBook?.checked === true && record.wrongCount > 0 && record.status !== 'mastered'
+  );
+}
+
+function announceSectionBadge(previous: string[], current: string[]) {
+  const previousBadges = getUnlockedPetBadges(previous);
+  const currentBadges = getUnlockedPetBadges(current);
+  const unlocked = PET_BADGE_META.find(({ id }) => currentBadges.has(id) && !previousBadges.has(id));
+  playSound(unlocked ? 'streak' : 'check');
+  if (unlocked) emitPetReaction({ mood: 'cheer', text: `解锁 ${unlocked.shortLabel} 徽章!` });
+}
+
 function loadPendingMistakeRedos(): Set<string> {
   const raw = readStorage(PENDING_MISTAKE_REDO_STORAGE_KEY);
   if (!raw) return new Set();
@@ -124,10 +181,9 @@ function retainedMistakeBook(record: QuestionProgressRecord) {
 }
 
 export function StudyStoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState(loadProgress);
+  const [progress] = useState(createProgressStore);
   const [syncStatus, setSyncStatus] = useState(getInitialSyncStatus);
   const [passphraseSet, setPassphraseSet] = useState(false);
-  const current = useRef(state);
   const syncKey = useRef<string | null>(null);
   const connection = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -144,21 +200,51 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
     return pendingMistakeRedoIds.current;
   }, []);
 
-  const resetCompanionTracking = useCallback(() => {
+  const resetStreak = useCallback(() => {
     correctStreak.current = 0;
     streakQuestionIds.current.clear();
+  }, []);
+
+  const resetCompanionTracking = useCallback(() => {
+    resetStreak();
     const pendingRedos = getPendingMistakeRedos();
     pendingRedos.clear();
     persistPendingMistakeRedos(pendingRedos);
-  }, [getPendingMistakeRedos]);
+  }, [getPendingMistakeRedos, resetStreak]);
 
-  const replaceProgress = useCallback((value: StudyProgressState) => {
-    current.current = value;
-    persistProgress(value);
-    setState(value);
+  const announceCorrect = useCallback((id: string, changed: boolean, mastered: boolean, conqueredMistake: boolean) => {
+    if (changed && !mastered && !streakQuestionIds.current.has(id)) {
+      streakQuestionIds.current.add(id);
+      correctStreak.current += 1;
+      playCorrectTierSound(correctStreak.current);
+      if (conqueredMistake || correctStreak.current % 3 === 0) cheerPet();
+    } else if (conqueredMistake) {
+      playCorrectTierSound(Math.max(correctStreak.current, 1));
+      cheerPet();
+    } else if (changed) {
+      playSound('check');
+    }
   }, []);
 
+  useEffect(() => {
+    const { flushDraft } = progress;
+    const saveWhenHidden = () => { if (document.hidden) flushDraft(); };
+    window.addEventListener('beforeunload', flushDraft);
+    window.addEventListener('pagehide', flushDraft);
+    window.addEventListener('blur', flushDraft, true);
+    document.addEventListener('visibilitychange', saveWhenHidden);
+    progress.initialize();
+    return () => {
+      flushDraft();
+      window.removeEventListener('beforeunload', flushDraft);
+      window.removeEventListener('pagehide', flushDraft);
+      window.removeEventListener('blur', flushDraft, true);
+      document.removeEventListener('visibilitychange', saveWhenHidden);
+    };
+  }, [progress]);
+
   const syncNow = useCallback<StudyStoreContextValue['syncNow']>(() => {
+    progress.flushDraft();
     if (!getInitialSyncStatus().configured) return Promise.resolve(SYNC_UNAVAILABLE);
     const key = syncKey.current;
     if (!key) return Promise.resolve(SYNC_DISCONNECTED);
@@ -176,10 +262,10 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
         for (let attempt = 0; attempt < 3; ++attempt) {
           const remote = await pullProgress(key, request.signal);
           if (generation !== connection.current) return SYNC_DISCONNECTED;
-          const latest = current.current;
+          const latest = progress.get();
           const merged = remote ? mergeProgressStates(latest, remote.state) : latest;
           const serialized = JSON.stringify(merged);
-          if (remote && serialized !== JSON.stringify(latest)) replaceProgress(merged);
+          if (remote && serialized !== JSON.stringify(latest)) progress.replace(merged);
           if (!remote || serialized !== JSON.stringify(remote.state)) {
             const saved = await pushProgress(key, merged, remote?.updatedAt ?? null, request.signal);
             if (generation !== connection.current) return SYNC_DISCONNECTED;
@@ -203,7 +289,7 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
 
     queue.current = operation;
     return operation;
-  }, [replaceProgress]);
+  }, [progress]);
 
   const connectWithKey = useCallback(async (key: string, generation: number) => {
     if (generation !== connection.current) return SYNC_DISCONNECTED;
@@ -239,27 +325,25 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
     }
   }, [connectWithKey]);
 
-  const disconnectCloudSync = useCallback(() => {
+  const stopSync = useCallback(() => {
     ++connection.current;
     syncKey.current = null;
     activeRequest.current?.abort();
     clearTimeout(timer.current);
+  }, []);
+
+  const disconnectCloudSync = useCallback(() => {
+    stopSync();
     writeStorage(SYNC_KEY_STORAGE_KEY, null);
     writeStorage(SYNC_PASSPHRASE_KEY, null);
     setPassphraseSet(false);
     setSyncStatus(getInitialSyncStatus());
-  }, []);
+  }, [stopSync]);
 
   useEffect(() => {
-    persistProgress(current.current);
     if (!getInitialSyncStatus().configured) {
       writeStorage(SYNC_PASSPHRASE_KEY, null);
-      return () => {
-        ++connection.current;
-        syncKey.current = null;
-        activeRequest.current?.abort();
-        clearTimeout(timer.current);
-      };
+      return stopSync;
     }
 
     const storedKey = readStorage(SYNC_KEY_STORAGE_KEY);
@@ -274,26 +358,24 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    return () => {
-      ++connection.current;
-      syncKey.current = null;
-      activeRequest.current?.abort();
-      clearTimeout(timer.current);
-    };
-  }, [connectCloudSync, connectWithKey]);
+    return stopSync;
+  }, [connectCloudSync, connectWithKey, stopSync]);
 
-  const updateProgress = useCallback((update: (previous: StudyProgressState, now: string) => StudyProgressState) => {
-    const previous = current.current;
+  const updateProgress = useCallback((
+    update: (previous: StudyProgressState, now: string) => StudyProgressState, isDraft = false,
+  ) => {
+    const previous = progress.get();
     const updatedAt = nextTimestamp(previous.updatedAt);
-    replaceProgress({ ...update(previous, updatedAt), updatedAt });
+    progress.replace({ ...update(previous, updatedAt), updatedAt }, isDraft);
     if (syncKey.current) {
       clearTimeout(timer.current);
       timer.current = setTimeout(() => { void syncNow(); }, SYNC_DELAY_MS);
     }
-  }, [replaceProgress, syncNow]);
+  }, [progress, syncNow]);
 
   const updateQuestion = useCallback((
     id: string, update: (record: QuestionProgressRecord, now: string) => Omit<QuestionProgressRecord, 'lastAnsweredAt'>,
+    isDraft = false,
   ) => {
     updateProgress((previous, now) => {
       const records = previous.questionRecords;
@@ -304,7 +386,7 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
         ...previous,
         questionRecords: { ...records, [id]: { ...update(record, now), lastAnsweredAt: now } },
       };
-    });
+    }, isDraft);
   }, [updateProgress]);
 
   const actions = useMemo<Omit<StudyStoreContextValue, 'state' | 'syncStatus' | 'passphraseSet'>>(() => ({
@@ -321,47 +403,27 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
     },
     setLastVisitedPath: (lastVisitedPath) => updateProgress((previous) => ({ ...previous, lastVisitedPath })),
     toggleSectionComplete: (id) => {
-      const prev = current.current;
+      const prev = progress.get();
       const checked = !prev.completedSectionIds.includes(id);
-      const prevBadges = checked ? getUnlockedPetBadges(prev.completedSectionIds) : null;
       updateProgress((previous, now) => ({
         ...previous,
         completedSectionIds: toggle(previous.completedSectionIds, id),
         toggleLog: { ...(previous.toggleLog ?? {}), [`section:${id}`]: { checked, updatedAt: now } },
       }));
-      if (checked && prevBadges) {
-        const nextBadges = getUnlockedPetBadges(current.current.completedSectionIds);
-        const unlockedNow = PET_BADGE_META.find((b) => nextBadges.has(b.id) && !prevBadges.has(b.id));
-        if (unlockedNow) {
-          playSound('streak');
-          emitPetReaction({ mood: 'cheer', text: `解锁 ${unlockedNow.shortLabel} 徽章!` });
-        } else {
-          playSound('check');
-        }
-      }
+      if (checked) announceSectionBadge(prev.completedSectionIds, progress.get().completedSectionIds);
     },
     markSectionComplete: (id) => {
-      const prev = current.current;
+      const prev = progress.get();
       const alreadyDone = prev.completedSectionIds.includes(id);
-      const prevBadges = !alreadyDone ? getUnlockedPetBadges(prev.completedSectionIds) : null;
       updateProgress((previous, now) => ({
         ...previous,
         completedSectionIds: addOnce(previous.completedSectionIds, id),
         toggleLog: { ...(previous.toggleLog ?? {}), [`section:${id}`]: { checked: true, updatedAt: now } },
       }));
-      if (!alreadyDone && prevBadges) {
-        const nextBadges = getUnlockedPetBadges(current.current.completedSectionIds);
-        const unlockedNow = PET_BADGE_META.find((b) => nextBadges.has(b.id) && !prevBadges.has(b.id));
-        if (unlockedNow) {
-          playSound('streak');
-          emitPetReaction({ mood: 'cheer', text: `解锁 ${unlockedNow.shortLabel} 徽章!` });
-        } else {
-          playSound('check');
-        }
-      }
+      if (!alreadyDone) announceSectionBadge(prev.completedSectionIds, progress.get().completedSectionIds);
     },
     toggleChecklistItem: (id) => {
-      const checked = !current.current.checklistDoneIds.includes(id);
+      const checked = !progress.get().checklistDoneIds.includes(id);
       updateProgress((previous, now) => ({
         ...previous,
         checklistDoneIds: toggle(previous.checklistDoneIds, id),
@@ -370,7 +432,7 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
       if (checked) playSound('check');
     },
     markExerciseComplete: (id) => {
-      const newlyDone = !current.current.completedExerciseIds.includes(id);
+      const newlyDone = !progress.get().completedExerciseIds.includes(id);
       updateProgress((previous) => ({
         ...previous, completedExerciseIds: addOnce(previous.completedExerciseIds, id),
       }));
@@ -378,7 +440,7 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
     },
     toggleRoadmapDay: (day) => {
       if (Number.isInteger(day) && day >= 1 && day <= 20) {
-        const checked = !current.current.completedDays.includes(day);
+        const checked = !progress.get().completedDays.includes(day);
         updateProgress((previous, now) => ({
           ...previous,
           completedDays: toggle(previous.completedDays, day),
@@ -390,11 +452,9 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
     recordChoiceAnswer: (question, selectedIndex, options) => {
       const { correct, recommendedStatus: status } = gradeChoiceQuestion(question, selectedIndex);
       if (!Number.isInteger(selectedIndex) || selectedIndex < 0 || selectedIndex > 3) return { correct, status };
-      const prevRecord = current.current.questionRecords[question.id];
+      const prevRecord = progress.get().questionRecords[question.id];
       const pendingRedos = getPendingMistakeRedos();
-      const conqueredMistake = prevRecord?.status === 'mistake' ||
-        pendingRedos.has(question.id) ||
-        (prevRecord?.mistakeBook?.checked === true && prevRecord.wrongCount > 0 && prevRecord.status !== 'mastered');
+      const conqueredMistake = wasMistake(prevRecord, pendingRedos.has(question.id));
       const unchangedMastered = prevRecord?.status === 'mastered' && prevRecord.lastSelectedOption === selectedIndex;
       if (correct && pendingRedos.delete(question.id)) {
         persistPendingMistakeRedos(pendingRedos);
@@ -406,41 +466,24 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
         lastSelectedOption: selectedIndex,
       }));
       if (!options?.silent) {
-        const activePet: ActivePetKind = loadTweaks().pet === 'off' ? 'crab' : (loadTweaks().pet as ActivePetKind);
-        if (correct) {
-          if (!unchangedMastered && prevRecord?.status !== 'mastered' && !streakQuestionIds.current.has(question.id)) {
-            streakQuestionIds.current.add(question.id);
-            correctStreak.current += 1;
-            playCorrectTierSound(correctStreak.current);
-            if (conqueredMistake || correctStreak.current % 3 === 0) {
-              emitPetReaction({ mood: 'cheer', text: getPetCheerText(activePet) });
-            }
-          } else if (conqueredMistake) {
-            playCorrectTierSound(Math.max(correctStreak.current, 1));
-            emitPetReaction({ mood: 'cheer', text: getPetCheerText(activePet) });
-          } else if (!unchangedMastered) {
-            playSound('check');
-          }
-        } else {
-          correctStreak.current = 0;
-          streakQuestionIds.current.clear();
+        if (correct) announceCorrect(question.id, !unchangedMastered, prevRecord?.status === 'mastered', conqueredMistake);
+        else {
+          resetStreak();
           playSound('error');
           emitPetReaction({ mood: 'mistake', text: PET_MISTAKE_TEXT });
         }
       }
       return { correct, status };
     },
-    saveCodingDraft: (id, lastDraft) => updateQuestion(id, (record) => ({ ...record, lastDraft })),
+    saveCodingDraft: (id, lastDraft) => updateQuestion(id, (record) => ({ ...record, lastDraft }), true),
     recordCodingEvaluation: (question, checkedRubricIds, overrideStatus, options) => {
       const checked = new Set(checkedRubricIds);
       const scoredIds = question.rubric.filter(({ id }) => checked.has(id)).map(({ id }) => id);
       const result = scoreCodingRubric(question, scoredIds);
       const status = overrideStatus ?? result.recommendedStatus;
-      const prevRecord = current.current.questionRecords[question.id];
+      const prevRecord = progress.get().questionRecords[question.id];
       const pendingRedos = getPendingMistakeRedos();
-      const conqueredMistake = prevRecord?.status === 'mistake' ||
-        pendingRedos.has(question.id) ||
-        (prevRecord?.mistakeBook?.checked === true && prevRecord.wrongCount > 0 && prevRecord.status !== 'mastered');
+      const conqueredMistake = wasMistake(prevRecord, pendingRedos.has(question.id));
       const unchangedSave = prevRecord?.status === status && sameIdList(prevRecord?.checkedRubricIds, scoredIds);
       if (status === 'mastered' && pendingRedos.delete(question.id)) {
         persistPendingMistakeRedos(pendingRedos);
@@ -455,24 +498,10 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
         };
       });
       if (!options?.silent) {
-        const activePet: ActivePetKind = loadTweaks().pet === 'off' ? 'crab' : (loadTweaks().pet as ActivePetKind);
         if (status === 'mastered') {
-          if (!unchangedSave && prevRecord?.status !== 'mastered' && !streakQuestionIds.current.has(question.id)) {
-            streakQuestionIds.current.add(question.id);
-            correctStreak.current += 1;
-            playCorrectTierSound(correctStreak.current);
-            if (conqueredMistake || correctStreak.current % 3 === 0) {
-              emitPetReaction({ mood: 'cheer', text: getPetCheerText(activePet) });
-            }
-          } else if (conqueredMistake) {
-            playCorrectTierSound(Math.max(correctStreak.current, 1));
-            emitPetReaction({ mood: 'cheer', text: getPetCheerText(activePet) });
-          } else if (!unchangedSave) {
-            playSound('check');
-          }
+          announceCorrect(question.id, !unchangedSave, prevRecord?.status === 'mastered', conqueredMistake);
         } else if (status === 'mistake') {
-          correctStreak.current = 0;
-          streakQuestionIds.current.clear();
+          resetStreak();
           if (!unchangedSave) {
             playSound('error');
             emitPetReaction({ mood: 'mistake', text: PET_MISTAKE_TEXT });
@@ -488,15 +517,14 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
       if (status === 'mastered') {
         if (pendingRedos.delete(id)) persistPendingMistakeRedos(pendingRedos);
       } else if (status === 'mistake') {
-        correctStreak.current = 0;
-        streakQuestionIds.current.clear();
+        resetStreak();
       }
       updateQuestion(id, (record) => ({
         ...record, mistakeBook: retainedMistakeBook(record), status,
       }));
     },
     resetQuestionAttempt: (id) => {
-      const prev = current.current.questionRecords[id];
+      const prev = progress.get().questionRecords[id];
       const pendingRedos = getPendingMistakeRedos();
       if (prev?.status === 'mistake') {
         pendingRedos.add(id);
@@ -512,7 +540,7 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
       }));
     },
     setMistakeBook: (id, checked, options) => {
-      const prevRecord = current.current.questionRecords[id];
+      const prevRecord = progress.get().questionRecords[id];
       const wasInBook = prevRecord !== undefined && (
         getMistakeBookStatus(prevRecord) !== undefined || prevRecord.mistakeBook?.checked === true
       );
@@ -528,28 +556,29 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
         },
       }));
       if (!options?.silent && !checked && wasInBook) {
-        const activePet: ActivePetKind = loadTweaks().pet === 'off' ? 'crab' : (loadTweaks().pet as ActivePetKind);
         playSound('streak');
-        emitPetReaction({ mood: 'cheer', text: getPetCheerText(activePet) });
+        cheerPet();
       }
     },
     recordMockExamAttempt: (attempt) => {
-      const submittedAt = nextTimestamp(current.current.updatedAt);
+      const submittedAt = nextTimestamp(progress.get().updatedAt);
       const suffix = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
       const entry = { ...attempt, id: attempt.paperId + ':' + submittedAt + ':' + suffix, submittedAt };
       updateProgress((previous) => ({
         ...previous, mockExamHistory: [entry, ...previous.mockExamHistory],
       }));
       if (attempt.totalPoints > 0 && attempt.totalEarned / attempt.totalPoints >= 0.6) {
-        const activePet: ActivePetKind = loadTweaks().pet === 'off' ? 'crab' : (loadTweaks().pet as ActivePetKind);
         playSound('streak');
-        emitPetReaction({ mood: 'cheer', text: getPetCheerText(activePet) });
+        cheerPet();
       } else {
         playSound('check');
       }
       return entry;
     },
-    exportBackupJson: () => serializeProgressBackup(current.current),
+    exportBackupJson: () => {
+      progress.flushDraft();
+      return serializeProgressBackup(progress.get());
+    },
     importBackupJson: (raw) => {
       try {
         const imported = parseProgressBackup(raw);
@@ -575,17 +604,46 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
       updateProgress(() => createDefaultProgressState());
     },
     connectCloudSync, disconnectCloudSync, syncNow,
-  }), [updateProgress, updateQuestion, getPendingMistakeRedos, resetCompanionTracking, connectCloudSync, disconnectCloudSync, syncNow]);
+  }), [updateProgress, updateQuestion, getPendingMistakeRedos, resetCompanionTracking, connectCloudSync, disconnectCloudSync, syncNow, progress, announceCorrect, resetStreak]);
 
-  const value = useMemo<StudyStoreContextValue>(() => ({
-    state, syncStatus, passphraseSet, ...actions,
-  }), [state, syncStatus, passphraseSet, actions]);
+  const controls = useMemo<StoreControls>(() => ({
+    syncStatus, passphraseSet, ...actions,
+  }), [syncStatus, passphraseSet, actions]);
 
-  return <StudyStoreContext.Provider value={value}>{children}</StudyStoreContext.Provider>;
+  return (
+    <ProgressContext.Provider value={progress}>
+      <StoreControlsContext.Provider value={controls}>{children}</StoreControlsContext.Provider>
+    </ProgressContext.Provider>
+  );
 }
 
+function useProgressStore() {
+  const progress = useContext(ProgressContext);
+  if (!progress) throw new Error('useStudyStore ??? StudyStoreProvider ???');
+  return progress;
+}
+
+export function useStudyProgress<T>(select: (state: StudyProgressState) => T): T {
+  const progress = useProgressStore();
+  const getSnapshot = useCallback(() => select(progress.get()), [progress, select]);
+  return useSyncExternalStore(progress.subscribe, getSnapshot, getSnapshot);
+}
+
+export function useStudyStoreControls() {
+  const controls = useContext(StoreControlsContext);
+  if (!controls) throw new Error('useStudyStore ??? StudyStoreProvider ???');
+  return controls;
+}
+
+export function useFlushDraftOnNavigation(locationKey: string) {
+  const { flushDraft } = useProgressStore();
+  useEffect(() => () => flushDraft(), [flushDraft, locationKey]);
+}
+
+const selectProgress = (state: StudyProgressState) => state;
+
 export function useStudyStore(): StudyStoreContextValue {
-  const value = useContext(StudyStoreContext);
-  if (!value) throw new Error('useStudyStore 需要在 StudyStoreProvider 内使用');
-  return value;
+  const state = useStudyProgress(selectProgress);
+  const controls = useStudyStoreControls();
+  return useMemo(() => ({ state, ...controls }), [state, controls]);
 }

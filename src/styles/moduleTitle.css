@@ -1,0 +1,180 @@
+/* Module title animation layers */
+.module-title {
+  margin: 0;
+}
+
+.module-title em {
+  font-style: normal;
+  color: var(--accent);
+}
+
+.mt-body {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+
+.mt-clip-cell {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  padding-block: 0.14em;
+  margin-block: -0.14em;
+}
+
+.mt-persp-cell {
+  display: inline-block;
+  perspective: 420px;
+}
+
+.mt-ch,
+.mt-wipe-text {
+  display: inline-block;
+}
+
+.mt-overlay-clip {
+  position: absolute;
+  inset: -3px -2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.mt-scan-beam,
+.mt-base-rule,
+.mt-term-cursor,
+.mt-strike-line,
+.mt-milestone-fill,
+.mt-milestone-bead {
+  position: absolute;
+  background-color: var(--accent);
+  opacity: 0;
+}
+
+.mt-scan-beam {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  box-shadow: 0 0 10px 2px var(--accent-tint-strong);
+}
+
+.mt-base-rule {
+  left: 0;
+  right: 0;
+  bottom: 1px;
+  height: 1.5px;
+}
+
+.mt-osc-wrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -10px;
+  height: 14px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.mt-osc-svg {
+  display: block;
+  width: 100%;
+  height: 14px;
+}
+
+.mt-osc-path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  opacity: 0;
+}
+
+.mt-term-cursor {
+  top: 4px;
+  left: 0;
+  width: 0.54em;
+  height: 1.05em;
+  border-radius: 1px;
+}
+
+.mt-strike-line {
+  left: 0;
+  right: 0;
+  top: 52%;
+  height: 2px;
+}
+
+.mt-erase-ribbon {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 42px;
+  background: linear-gradient(90deg, transparent, var(--accent-tint-strong) 62%, var(--bg));
+  border-right: 2px solid var(--accent);
+  opacity: 0;
+}
+
+.mt-erase-ribbon.is-back {
+  background: linear-gradient(270deg, transparent, var(--accent-tint-strong) 62%, var(--bg));
+  border-right: none;
+  border-left: 2px solid var(--accent);
+}
+
+.mt-seal-curtain {
+  position: absolute;
+  inset: 0;
+  background-color: var(--accent-fill);
+  border-radius: 2px;
+  transform: scaleX(0);
+}
+
+.mt-seal-curtain::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  right: 6px;
+  border-right: 1px dashed color-mix(in srgb, var(--on-accent) 65%, transparent);
+}
+
+.mt-seal-curtain.is-back::after {
+  right: auto;
+  left: 6px;
+}
+
+.mt-milestone-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -7px;
+  height: 8px;
+  padding-inline: 4px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.mt-milestone-rail {
+  position: relative;
+  width: 100%;
+  height: 2px;
+  overflow: visible;
+}
+
+.mt-milestone-fill {
+  inset: 0;
+  border-radius: 2px;
+}
+
+.mt-milestone-bead {
+  top: 50%;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  margin-top: -3.5px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--accent-tint);
+}
