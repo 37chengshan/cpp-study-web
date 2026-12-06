@@ -170,8 +170,10 @@ export function TopNav({
       <div className="topbar-inner">
         <NavLink to="/" className="brand-link" end {...tabBind('/')}>
           <BookOpen size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
-          <span className="brand-title">C++复习</span>
-          <span className="brand-sub">（测控技术与仪器）</span>
+          <span className="brand-text">
+            <span className="brand-title">C++复习</span>
+            <span className="brand-sub">（测控技术与仪器）</span>
+          </span>
         </NavLink>
 
         <nav className="nav-links segmented-track" aria-label="主导航" ref={navRef}>
@@ -249,7 +251,7 @@ export function TopNav({
 
           <button
             type="button"
-            className={`icon-pill-btn icon-circle-btn topbar-secondary-action ${!soundEnabled ? 'is-active' : ''}`}
+            className={`icon-pill-btn icon-circle-btn topbar-secondary-action topbar-sound-toggle ${!soundEnabled ? 'is-active' : ''}`}
             onClick={onToggleSound}
             aria-pressed={!soundEnabled}
             aria-label={!soundEnabled ? '取消静音（开启微音效）' : '静音微音效'}
@@ -359,18 +361,6 @@ export function TopNav({
           {syncStatus.configured || syncStatus.connected ? <Cloud size={16} /> : <CloudOff size={16} />}
           <span>备份 / 云同步</span>
           <span className="mono-num">{syncStatus.connected ? '已连接' : '未连接'}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            onToggleSound?.();
-            setMenuOpen(false);
-          }}
-          aria-pressed={!soundEnabled}
-        >
-          {soundEnabled ? <Bell size={16} /> : <BellOff size={16} />}
-          <span>微音效</span>
-          <span className="mono-num">{soundEnabled ? '已开启' : '已静音'}</span>
         </button>
       </div>
     </div>

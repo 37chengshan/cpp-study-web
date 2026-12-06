@@ -2094,12 +2094,6 @@
   }
 }
 
-@media (max-width: 360px) {
-  .brand-link {
-    font-size: 13.5px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .chart-crosshair, .chart-active-ring, .chart-tooltip, .editorial-dot {
     animation: none;
@@ -2246,6 +2240,12 @@
   flex-direction: column-reverse;
   align-items: flex-end;
   gap: 10px;
+  pointer-events: none;
+}
+
+.tweaks-trigger,
+.tweaks-drawer {
+  pointer-events: auto;
 }
 
 .tweaks-trigger {
@@ -3086,12 +3086,28 @@
     display: none;
   }
 
-  .topbar-secondary-action {
+  .topbar-secondary-action:not(.topbar-sound-toggle) {
     display: none;
   }
 
   .mobile-nav-trigger {
     display: inline-flex;
+  }
+}
+
+@media (max-width: 360px) {
+  .topbar-inner {
+    padding-inline: 8px;
+    column-gap: 6px;
+  }
+
+  .brand-link {
+    font-size: 13.5px;
+    gap: 5px;
+  }
+
+  .topbar-actions {
+    gap: 3px;
   }
 }
 
@@ -3284,8 +3300,9 @@
 
 @media (max-width: 560px) {
   .tweaks-dock {
-    left: 12px;
-    right: 12px;
+    left: max(12px, env(safe-area-inset-left, 0px));
+    right: max(12px, env(safe-area-inset-right, 0px));
+    bottom: max(12px, env(safe-area-inset-bottom, 0px));
   }
 
   .tweaks-trigger {
@@ -3435,19 +3452,31 @@
     :root:not([data-motion="reduced"]) .editorial-section > .editorial-sec-head {
       animation: editorial-scroll-rise auto linear backwards;
       animation-timeline: view(block);
-      animation-range: entry 0% cover 30%;
+      animation-range: entry 0% entry 85%;
     }
 
     :root:not([data-motion="reduced"]) .editorial-section > .editorial-sec-head .editorial-idx {
       animation: editorial-idx-parallax auto linear backwards;
       animation-timeline: view(block);
-      animation-range: entry 0% cover 36%;
+      animation-range: entry 0% entry 85%;
     }
 
-    :root:not([data-motion="reduced"]) :is(.editorial-finale, .study-article .trap-box, .study-article .flow-box, .study-article .code-card) {
+    :root:not([data-motion="reduced"]) :is(.editorial-finale, .study-article .trap-box, .study-article .flow-box) {
       animation: editorial-block-emerge auto linear backwards;
       animation-timeline: view(block);
-      animation-range: entry 0% cover 24%;
+      animation-range: entry 0% entry 70%;
+    }
+
+    /* Tall, page-bottom code cards must finish early so scrolling to the end always lands fully sharp. */
+    @keyframes editorial-code-emerge {
+      from { transform: translate3d(0, 12px, 0); }
+      to { transform: none; }
+    }
+
+    :root:not([data-motion="reduced"]) .study-article .code-card {
+      animation: editorial-code-emerge auto linear backwards;
+      animation-timeline: view(block);
+      animation-range: entry 0% entry 60%;
     }
   }
 

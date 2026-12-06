@@ -70,12 +70,9 @@ function applyTheme(theme: StudyProgressState['theme']) {
   // Theme is applied on route entry and updates; skip the expensive style read when the DOM already matches.
   if (document.documentElement.dataset.theme === theme) return;
   document.documentElement.dataset.theme = theme;
-  const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (!metaTheme) return;
-  const themeColor =
-    getComputedStyle(document.documentElement).getPropertyValue('--theme-color').trim() ||
-    (theme === 'dark' ? '#1F1E1B' : '#EEEDE9');
-  metaTheme.setAttribute('content', themeColor);
+  const themeColor = getComputedStyle(document.documentElement).getPropertyValue('--theme-color').trim();
+  if (!themeColor) return;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
 }
 
 function createProgressStore() {
