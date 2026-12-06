@@ -65,7 +65,13 @@ function loadProgress(): StudyProgressState {
 function persistProgress(state: StudyProgressState) {
   writeStorage(PROGRESS_STORAGE_KEY, JSON.stringify(state));
   writeStorage(THEME_STORAGE_KEY, state.theme);
-  if (typeof document !== 'undefined') document.documentElement.dataset.theme = state.theme;
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.theme = state.theme;
+    const themeColor = getComputedStyle(document.documentElement).getPropertyValue('--theme-color').trim();
+    if (themeColor) {
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
+    }
+  }
 }
 
 function toggle<T>(values: T[], value: T): T[] {

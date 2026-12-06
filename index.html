@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#EEEDE9" />
     <title>测控软件设计基础（C++）· 期末交互备考</title>
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
     <script>
@@ -16,6 +17,8 @@
                 ? 'dark'
                 : 'light';
           document.documentElement.dataset.theme = theme;
+          var metaTheme = document.querySelector('meta[name="theme-color"]');
+          if (metaTheme) metaTheme.setAttribute('content', theme === 'dark' ? '#1F1E1B' : '#EEEDE9');
           var rawTweaks = localStorage.getItem('cpp-study-web:tweaks');
           if (rawTweaks) {
             var tweaks = JSON.parse(rawTweaks);

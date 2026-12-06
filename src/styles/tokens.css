@@ -5,6 +5,7 @@
 
   /* Surfaces & Ink */
   --bg: #FAF9F5;
+  --theme-color: #EEEDE9;
   --bg-elevated: #FFFDF8;
   --card: #F0EEE6;
   --card-hover: #E9E6DC;
@@ -118,6 +119,7 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark;
     --bg: #1F1E1B;
+    --theme-color: #1F1E1B;
     --border-highlight: #FFFFFF13;
     --shadow-card: inset 0 1px var(--border-highlight), 0 5px 16px #00000040;
     --shadow-card-hover: inset 0 1px var(--border-highlight), 0 8px 20px #00000060;
@@ -162,6 +164,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #1F1E1B;
+  --theme-color: #1F1E1B;
   --border-highlight: #FFFFFF13;
   --shadow-card: inset 0 1px var(--border-highlight), 0 5px 16px #00000040;
   --shadow-card-hover: inset 0 1px var(--border-highlight), 0 8px 20px #00000060;
