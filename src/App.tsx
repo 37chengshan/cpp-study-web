@@ -106,7 +106,7 @@ const TAB_ROUTES = {
   '/roadmap': createTabRoute(() => import('./pages/RoadmapPage').then((m) => m.RoadmapPage)),
 } satisfies Record<TopNavPath, ReturnType<typeof createTabRoute>>;
 
-const { Component: SectionStudyPage } = createLoadableComponent(() =>
+const { Component: SectionStudyPage, preload: preloadSectionStudy } = createLoadableComponent(() =>
   import('./pages/SectionStudyPage').then((m) => m.SectionStudyPage),
 );
 
@@ -296,6 +296,28 @@ function AppShell() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  useEffect(() => {
+    if (bootActive || import.meta.env.MODE === 'test') return;
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (conn?.saveData) return;
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    const warmUp = () => {
+      void preloadSectionStudy().catch(() => undefined);
+      void preloadSearch().catch(() => undefined);
+      void import('./data/searchContent').catch(() => undefined);
+      void TAB_ROUTES['/quiz'].prefetch().catch(() => undefined);
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      const idleId = win.requestIdleCallback(warmUp, { timeout: 1800 });
+      return () => win.cancelIdleCallback?.(idleId);
+    }
+    const timer = window.setTimeout(warmUp, 900);
+    return () => window.clearTimeout(timer);
+  }, [bootActive]);
+
   const [soundEnabled, setSoundEnabled] = useState(() => loadTweaks().sound === 'on');
   useEffect(() => {
     const onTweaksChange = (event: Event) => {
@@ -369,7 +391,13 @@ function AppShell() {
             <ChunkErrorBoundary resetKey={fullPath} label="页面模块" className="page-measure">
               <Suspense fallback={
                 <main className="page-measure" data-route-loading>
-                  <p role="status" aria-busy="true" style={{ color: 'var(--muted)' }}>正在加载页面模块...</p>
+                  <div className="editorial-skeleton" aria-hidden="true">
+                    <span className="skeleton-line is-kicker" />
+                    <span className="skeleton-line is-heading" />
+                    <span className="skeleton-line is-body" />
+                    <span className="skeleton-line is-body is-short" />
+                  </div>
+                  <p role="status" aria-busy="true" className="sr-status-note">正在加载页面模块...</p>
                 </main>
               }>
                 <Routes>

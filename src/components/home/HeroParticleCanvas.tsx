@@ -30,6 +30,14 @@ interface Particle {
   swirlVy: number;
 }
 
+interface ShockwaveRipple {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  alpha: number;
+}
+
 function assignParticleTarget(
   p: Particle,
   target: SamplePoint,
@@ -129,6 +137,7 @@ export function HeroParticleCanvas() {
     let W = 0;
     let H = 0;
     let pts: Particle[] = [];
+    let ripples: ShockwaveRipple[] = [];
     let { density, motion } = loadTweaks();
     let running = false;
     let visible = typeof IntersectionObserver === 'undefined';
@@ -142,6 +151,8 @@ export function HeroParticleCanvas() {
     let dblAnchor: { x: number; y: number } | null = null;
     let colors = { ink: 'black', accent: 'firebrick' };
     let lastPalette: string | undefined;
+    let cachedRect: DOMRect | null = null;
+    let rectDirty = true;
     const pointer = { x: -1e4, y: -1e4 };
     const isMotionDisabled = () => motion === 'off' || prefersReducedMotion();
 
@@ -159,9 +170,32 @@ export function HeroParticleCanvas() {
       return true;
     };
 
+    const getCanvasRect = () => {
+      if (!cachedRect || rectDirty) {
+        cachedRect = canvas.getBoundingClientRect();
+        rectDirty = false;
+      }
+      return cachedRect;
+    };
+
+    // Callback identity matters: it is registered and removed on window scroll.
+    const markRectDirty = () => {
+      rectDirty = true;
+    };
+
     const draw = () => {
       if (disposed || W < 40 || H < 40) return;
       ctx.clearRect(0, 0, W, H);
+      if (ripples.length > 0) {
+        ctx.strokeStyle = colors.accent;
+        ctx.lineWidth = 1.35;
+        for (const ripple of ripples) {
+          ctx.globalAlpha = ripple.alpha;
+          ctx.beginPath();
+          ctx.arc(ripple.x, ripple.y, ripple.radius, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
       for (let pass = 0; pass < 2; pass++) {
         const isAccent = pass === 1;
         ctx.fillStyle = isAccent ? colors.accent : colors.ink;
@@ -203,7 +237,9 @@ export function HeroParticleCanvas() {
         lastClick = null;
       }
 
-      const rect = canvas.getBoundingClientRect();
+      cachedRect = canvas.getBoundingClientRect();
+      rectDirty = false;
+      const rect = cachedRect;
       const nextW = Math.floor(rect.width);
       const nextH = Math.floor(rect.height);
       if (nextW < 40 || nextH < 40) return;
@@ -281,6 +317,7 @@ export function HeroParticleCanvas() {
         }
         pts = next;
         drawBuiltFrame();
+        wakeLoop();
         return;
       }
 
@@ -344,9 +381,10 @@ export function HeroParticleCanvas() {
 
       pts = next;
       drawBuiltFrame();
+      wakeLoop();
     };
 
-    const step = (now: number) => {
+    const step = (now: number): boolean => {
       const rawDtMs = lastTime ? now - lastTime : 16.6667;
       lastTime = now;
       const dtMs = Math.max(1, Math.min(rawDtMs, 36));
@@ -360,6 +398,20 @@ export function HeroParticleCanvas() {
       const springDamping = Math.pow(0.85, dt);
       const morphDamping = Math.pow(0.815, dt);
 
+      if (ripples.length > 0) {
+        let rippleWrite = 0;
+        for (let i = 0; i < ripples.length; i++) {
+          const r = ripples[i];
+          r.radius += (r.maxRadius - r.radius) * (1 - Math.pow(0.84, dt));
+          r.alpha = Math.max(0, r.alpha - 0.018 * dt);
+          if (r.alpha > 0.015 && r.radius < r.maxRadius - 1) {
+            ripples[rippleWrite++] = r;
+          }
+        }
+        ripples.length = rippleWrite;
+      }
+
+      let hasMotion = pointerActive || ripples.length > 0;
       let writeIdx = 0;
       for (let i = 0; i < pts.length; i++) {
         const p = pts[i];
@@ -411,15 +463,51 @@ export function HeroParticleCanvas() {
           p.alpha = Math.min(1, p.alpha + 0.09 * dt);
         }
 
+        if (
+          p.delayMs > 0 ||
+          p.morphMs > 0 ||
+          p.alpha < 0.999 ||
+          Math.abs(p.hx - p.x) > 0.06 ||
+          Math.abs(p.hy - p.y) > 0.06 ||
+          Math.abs(p.vx) > 0.02 ||
+          Math.abs(p.vy) > 0.02 ||
+          Math.abs(p.ts - p.s) > 0.02
+        ) {
+          hasMotion = true;
+        } else if (!pointerActive) {
+          // Snap to the exact glyph target so the final frame is pixel-stable before sleeping.
+          p.x = p.hx;
+          p.y = p.hy;
+          p.vx = 0;
+          p.vy = 0;
+          p.s = p.ts;
+          p.alpha = 1;
+        }
+
         pts[writeIdx++] = p;
       }
       pts.length = writeIdx;
       draw();
+      return hasMotion;
     };
 
     const loop = (now: number) => {
       if (disposed || !running) return;
-      step(now);
+      // Sleep the rAF entirely once every particle is pixel-stable; interaction wakes it again.
+      const keepGoing = step(now);
+      if (keepGoing && !disposed && running) {
+        rafId = window.requestAnimationFrame(loop);
+      } else {
+        running = false;
+        lastTime = 0;
+        rafId = 0;
+      }
+    };
+
+    const wakeLoop = () => {
+      if (disposed || running || !visible || document.hidden || isMotionDisabled()) return;
+      running = true;
+      lastTime = 0;
       rafId = window.requestAnimationFrame(loop);
     };
 
@@ -427,13 +515,16 @@ export function HeroParticleCanvas() {
       if (disposed) return;
       const reduced = isMotionDisabled();
       const shouldRun = visible && !document.hidden && !reduced;
-      if (shouldRun !== running) {
-        running = shouldRun;
+      if (shouldRun) {
+        wakeLoop();
+      } else {
+        running = false;
         lastTime = 0;
-        if (shouldRun) rafId = window.requestAnimationFrame(loop);
-        else window.cancelAnimationFrame(rafId);
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
       }
       if (reduced && !wasReduced) {
+        ripples = [];
         pts = pts.filter((p) => !p.retiring);
         for (const p of pts) {
           p.x = p.hx;
@@ -449,7 +540,7 @@ export function HeroParticleCanvas() {
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      const rect = canvas.getBoundingClientRect();
+      const rect = getCanvasRect();
       const nx = e.clientX - rect.left;
       const ny = e.clientY - rect.top;
       if (dblAnchor) {
@@ -458,6 +549,7 @@ export function HeroParticleCanvas() {
       }
       pointer.x = nx;
       pointer.y = ny;
+      wakeLoop();
     };
     const onPointerLeave = () => {
       dblAnchor = null;
@@ -466,6 +558,13 @@ export function HeroParticleCanvas() {
     };
     const explodeAt = (cx: number, cy: number) => {
       if (disposed || isMotionDisabled()) return;
+      ripples.push({
+        x: cx,
+        y: cy,
+        radius: 6,
+        maxRadius: Math.min(220, Math.max(W, H) * 0.44),
+        alpha: 0.44,
+      });
       for (const p of pts) {
         const angle = Math.atan2(p.y - cy, p.x - cx);
         const impulse = 10 + Math.random() * 18;
@@ -475,13 +574,14 @@ export function HeroParticleCanvas() {
         p.swirlVx = 0;
         p.swirlVy = 0;
       }
+      wakeLoop();
     };
     const SINGLE_CLICK_DELAY_MS = 115;
     const DOUBLE_CLICK_MAX_MS = 260;
     const DOUBLE_CLICK_MAX_DIST = 28;
 
     const onClick = (e: MouseEvent) => {
-      const rect = canvas.getBoundingClientRect();
+      const rect = getCanvasRect();
       const cx = e.clientX - rect.left;
       const cy = e.clientY - rect.top;
       const now = performance.now();
@@ -517,6 +617,7 @@ export function HeroParticleCanvas() {
 
     const scheduleBuild = () => {
       if (disposed) return;
+      rectDirty = true;
       window.clearTimeout(rebuildTimer);
       rebuildTimer = window.setTimeout(() => build('reflow'), 120);
     };
@@ -532,6 +633,7 @@ export function HeroParticleCanvas() {
     const ro = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(scheduleBuild);
     ro?.observe(wrap);
     window.addEventListener('resize', scheduleBuild, { passive: true });
+    window.addEventListener('scroll', markRectDirty, { passive: true });
     document.addEventListener('visibilitychange', syncLoop);
 
     const mo = new MutationObserver(() => {
@@ -560,7 +662,7 @@ export function HeroParticleCanvas() {
     const mql = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     mql?.addEventListener('change', syncLoop);
 
-    canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointermove', onPointerMove, { passive: true });
     canvas.addEventListener('pointerleave', onPointerLeave);
     canvas.addEventListener('click', onClick);
     canvas.addEventListener('dblclick', onDoubleClick);
@@ -589,6 +691,7 @@ export function HeroParticleCanvas() {
       ro?.disconnect();
       mo.disconnect();
       window.removeEventListener('resize', scheduleBuild);
+      window.removeEventListener('scroll', markRectDirty);
       document.removeEventListener('visibilitychange', syncLoop);
       window.removeEventListener(TWEAKS_EVENT, onTweaks);
       mql?.removeEventListener('change', syncLoop);

@@ -5,7 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo",
+    "build:bundle": "vite build",
+    "build": "npm run typecheck && npm run build:bundle",
+    "verify:dist": "node scripts/verify-dist.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"

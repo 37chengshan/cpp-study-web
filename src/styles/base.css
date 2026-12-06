@@ -37,9 +37,10 @@ body {
 
 body::before {
   content: "";
-  position: absolute;
+  position: fixed;
   inset: 0;
   pointer-events: none;
+  contain: strict;
   z-index: 90;
   opacity: 0.22;
   background-repeat: repeat;

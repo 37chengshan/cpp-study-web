@@ -1,6 +1,10 @@
-import { useEffect, useMemo, useState, type MutableRefObject } from 'react';
+import {
+  useEffect, useMemo, useRef, useState,
+  type KeyboardEvent, type MutableRefObject, type ReactNode,
+} from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Search, X } from 'lucide-react';
+import { ArrowRight, CornerDownLeft, Search, X } from 'lucide-react';
+import { searchTerms } from '../../engine/quiz';
 import type { SearchHit } from '../../types';
 import { useAnimatedModal } from './useAnimatedModal';
 
@@ -23,10 +27,34 @@ const KIND_LABEL: Record<SearchHit['kind'], string> = {
 type SearchContent = (query: string) => SearchHit[];
 let cachedSearch: SearchContent | undefined;
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function highlightMatch(text: string, terms: readonly string[]): ReactNode {
+  if (!text || terms.length === 0) return text;
+  const valid = terms.filter((t) => t.length > 0).sort((a, b) => b.length - a.length);
+  if (valid.length === 0) return text;
+  const pattern = new RegExp(`(${valid.map(escapeRegExp).join('|')})`, 'gi');
+  const parts = text.split(pattern);
+  if (parts.length <= 1) return text;
+  return parts.map((part, idx) =>
+    idx % 2 === 1 ? (
+      <mark key={idx} className="search-mark">
+        {part}
+      </mark>
+    ) : (
+      part
+    ),
+  );
+}
+
 export function SearchModal({ open, onClose, onExited, draft }: SearchModalProps) {
   const [query, setQuery] = useState(draft.current);
   const [search, setSearch] = useState(() => cachedSearch);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const { rendered, dialogProps, panelRef } = useAnimatedModal(open, onClose);
 
@@ -49,17 +77,40 @@ export function SearchModal({ open, onClose, onExited, draft }: SearchModalProps
   const updateQuery = (value: string) => {
     draft.current = value;
     setQuery(value);
+    setActiveIndex(0);
   };
+
   const term = query.trim();
-  const hits = useMemo(() => {
-    return term && search ? search(term).slice(0, 24) : [];
-  }, [term, search]);
+  const terms = useMemo(() => searchTerms(term), [term]);
+  const allHits = useMemo(() => (term && search ? search(term) : []), [term, search]);
+  const hits = useMemo(() => allHits.slice(0, 24), [allHits]);
+  const safeActiveIndex = hits.length > 0 ? Math.min(activeIndex, hits.length - 1) : -1;
+
+  useEffect(() => {
+    if (safeActiveIndex < 0) return;
+    const item = listRef.current?.querySelector<HTMLElement>(`[data-hit-idx="${safeActiveIndex}"]`);
+    item?.scrollIntoView?.({ block: 'nearest' });
+  }, [safeActiveIndex]);
 
   if (!rendered) return null;
 
   const handleSelectHit = (path: string) => {
     navigate(path);
     onClose();
+  };
+
+  const handleInputKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (hits.length === 0) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % hits.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev - 1 + hits.length) % hits.length);
+    } else if (e.key === 'Enter' && safeActiveIndex >= 0) {
+      e.preventDefault();
+      handleSelectHit(hits[safeActiveIndex].path);
+    }
   };
 
   return (
@@ -74,15 +125,18 @@ export function SearchModal({ open, onClose, onExited, draft }: SearchModalProps
             <Search size={18} style={{ color: 'var(--accent)' }} />
             <h2 style={{ fontSize: 20 }}>检索知识点、原题与实验室</h2>
           </div>
-          <button
-            type="button"
-            className="btn-ghost"
-            style={{ minHeight: 32, padding: '4px 10px' }}
-            onClick={onClose}
-            aria-label="关闭搜索"
-          >
-            <X size={16} />
-          </button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <kbd className="kbd-hint" aria-hidden="true">Esc</kbd>
+            <button
+              type="button"
+              className="btn-ghost"
+              style={{ minHeight: 32, padding: '4px 10px' }}
+              onClick={onClose}
+              aria-label="关闭搜索"
+            >
+              <X size={16} />
+            </button>
+          </div>
         </div>
 
         <input
@@ -94,25 +148,38 @@ export function SearchModal({ open, onClose, onExited, draft }: SearchModalProps
           value={query}
           placeholder="输入关键词：如 const 指针、约瑟夫环、虚析构、Sensor、三次握手..."
           onChange={(e) => updateQuery(e.target.value)}
+          onKeyDown={handleInputKeyDown}
         />
 
         <div className="search-chips">
           <span style={{ fontSize: 12.5, color: 'var(--muted)', alignSelf: 'center' }}>
             高频考点：
           </span>
-          {SUGGESTIONS.map((term) => (
+          {SUGGESTIONS.map((chip) => (
             <button
-              key={term}
+              key={chip}
               type="button"
-              className="search-chip-btn"
-              onClick={() => updateQuery(term)}
+              className={`search-chip-btn ${term === chip ? 'is-active' : ''}`}
+              onClick={() => updateQuery(chip)}
             >
-              {term}
+              {chip}
             </button>
           ))}
         </div>
 
-        <div className="search-results-list">
+        {term && search && hits.length > 0 && (
+          <div className="search-meta-bar mono-num">
+            <span>
+              命中 <strong>{allHits.length}</strong> 条{allHits.length > hits.length ? `（展示前 ${hits.length} 条）` : ''}
+            </span>
+            <span className="search-kbd-guide">
+              <kbd className="kbd-hint">↑↓</kbd> 切换
+              <kbd className="kbd-hint"><CornerDownLeft size={10} /></kbd> 直达
+            </span>
+          </div>
+        )}
+
+        <div className="search-results-list" ref={listRef} role="listbox" aria-label="搜索结果">
           {!term && (
             <p style={{ color: 'var(--muted)', fontSize: 14, margin: '8px 0 0' }}>
               可搜 12 章核心讲义、PPT 原题、模拟题、7 个交互实验室与逐行追踪器。
@@ -131,46 +198,53 @@ export function SearchModal({ open, onClose, onExited, draft }: SearchModalProps
             </p>
           )}
 
-          {hits.map((hit) => (
-            <button
-              key={`${hit.kind}-${hit.id}`}
-              type="button"
-              className="search-hit-item"
-              onClick={() => handleSelectHit(hit.path)}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                  width: '100%',
-                }}
+          {hits.map((hit, idx) => {
+            const isHighlighted = idx === safeActiveIndex;
+            return (
+              <button
+                key={`${hit.kind}-${hit.id}`}
+                type="button"
+                role="option"
+                aria-selected={isHighlighted}
+                data-hit-idx={idx}
+                className={`search-hit-item ${isHighlighted ? 'is-highlighted' : ''}`}
+                onMouseEnter={() => setActiveIndex(idx)}
+                onClick={() => handleSelectHit(hit.path)}
               >
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <span
-                    className={`tag-pill ${hit.kind === 'lab' ? 'is-accent' : ''}`}
-                  >
-                    {KIND_LABEL[hit.kind]}
-                  </span>
-                  <span style={{ fontWeight: 500, fontSize: 15, color: 'var(--ink)' }}>
-                    {hit.title}
-                  </span>
-                  {hit.pptRef && <span className="tag-pill">{hit.pptRef}</span>}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    width: '100%',
+                  }}
+                >
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span
+                      className={`tag-pill ${hit.kind === 'lab' ? 'is-accent' : ''}`}
+                    >
+                      {KIND_LABEL[hit.kind]}
+                    </span>
+                    <span style={{ fontWeight: 500, fontSize: 15, color: 'var(--ink)' }}>
+                      {highlightMatch(hit.title, terms)}
+                    </span>
+                    {hit.pptRef && <span className="tag-pill">{hit.pptRef}</span>}
+                  </div>
+                  <ArrowRight size={14} className="search-hit-arrow" style={{ flexShrink: 0 }} />
                 </div>
-                <ArrowRight size={14} style={{ color: 'var(--muted)', flexShrink: 0 }} />
-              </div>
 
-              <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-                {hit.subtitle}
-              </div>
-              {hit.snippet && (
-                <div style={{ fontSize: 13.5, color: 'var(--ink)', opacity: 0.85, lineHeight: 1.55 }}>
-                  {hit.snippet}
+                <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                  {hit.subtitle}
                 </div>
-              )}
-            </button>
-          ))}
+                {hit.snippet && (
+                  <div style={{ fontSize: 13.5, color: 'var(--ink)', opacity: 0.85, lineHeight: 1.55 }}>
+                    {highlightMatch(hit.snippet, terms)}
+                  </div>
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
     </dialog>

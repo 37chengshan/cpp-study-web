@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import {
   CheckCircle2,
   Eye,
@@ -49,7 +49,7 @@ function renderStatusPill(record?: QuestionProgressRecord, mockMode = false) {
   }
 }
 
-export function ChoiceQuestionCard({
+export const ChoiceQuestionCard = memo(function ChoiceQuestionCard({
   question,
   record,
   closedBookMode,
@@ -339,4 +339,4 @@ export function ChoiceQuestionCard({
       )}
     </article>
   );
-}
+});

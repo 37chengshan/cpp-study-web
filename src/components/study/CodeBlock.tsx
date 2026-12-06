@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { memo, useMemo, useState, type ReactNode } from 'react';
 import { Check, Copy } from 'lucide-react';
 
 interface CodeBlockProps {
@@ -32,6 +32,9 @@ const SQL_KEYWORDS = new Set([
 
 const TOKEN_RE =
   /(\/\/.*$|--.*$|\b#\w+|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b0x[0-9a-fA-F]+\b|\b\d+(?:\.\d+)?[fF]?\b|\b[A-Za-z_]\w*\b)/gm;
+
+const MAX_HIGHLIGHT_CACHE = 180;
+const highlightCache = new Map<string, ReactNode[][]>();
 
 function renderHighlightedLine(line: string, language: 'cpp' | 'sql' | 'text', lineIdx: number): ReactNode[] {
   if (language === 'text' || line.length === 0) {
@@ -72,7 +75,7 @@ function renderHighlightedLine(line: string, language: 'cpp' | 'sql' | 'text', l
         </span>
       ) : (
         token
-      )
+      ),
     );
     lastIndex = match.index + token.length;
   }
@@ -84,42 +87,72 @@ function renderHighlightedLine(line: string, language: 'cpp' | 'sql' | 'text', l
   return out;
 }
 
-export function CodeBlock({ code, language = 'cpp', title, pptRef }: CodeBlockProps) {
-  const [copied, setCopied] = useState(false);
+function getHighlightedLines(code: string, language: 'cpp' | 'sql' | 'text'): ReactNode[][] {
+  const key = `${language}\0${code}`;
+  const cached = highlightCache.get(key);
+  if (cached) {
+    highlightCache.delete(key);
+    highlightCache.set(key, cached);
+    return cached;
+  }
+
   const lines = code.split('\n');
+  const rendered = lines.map((line, idx) => renderHighlightedLine(line, language, idx));
+  if (highlightCache.size >= MAX_HIGHLIGHT_CACHE) {
+    const oldest = highlightCache.keys().next().value;
+    if (oldest !== undefined) highlightCache.delete(oldest);
+  }
+  highlightCache.set(key, rendered);
+  return rendered;
+}
+
+export const CodeBlock = memo(function CodeBlock({
+  code,
+  language = 'cpp',
+  title,
+  pptRef,
+}: CodeBlockProps) {
+  const [copied, setCopied] = useState(false);
+  const highlightedLines = useMemo(() => getHighlightedLines(code, language), [code, language]);
+  const showLineNums = highlightedLines.length >= 3 && language !== 'text';
 
   const handleCopy = async () => {
     try {
       await navigator.clipboard?.writeText(code);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
+      window.setTimeout(() => setCopied(false), 1600);
     } catch {
       setCopied(false);
     }
   };
 
   return (
-    <div className="code-card">
+    <div className={`code-card${showLineNums ? ' has-line-nums' : ''}`}>
       <div className="code-card-head">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span className="code-card-title">{title ?? language.toUpperCase()}</span>
           {pptRef && <span className="tag-pill">{pptRef}</span>}
         </div>
-        <button type="button" className="code-copy-btn" onClick={handleCopy} aria-label="复制代码">
+        <button
+          type="button"
+          className={`code-copy-btn${copied ? ' is-copied' : ''}`}
+          onClick={handleCopy}
+          aria-label="复制代码"
+        >
           {copied ? <Check size={13} /> : <Copy size={13} />}
           {copied ? '已复制' : '复制'}
         </button>
       </div>
       <pre>
         <code>
-          {lines.map((line, i) => (
-            <span key={i}>
-              {renderHighlightedLine(line, language, i)}
-              {i < lines.length - 1 ? '\n' : ''}
+          {highlightedLines.map((tokens, i) => (
+            <span key={i} className="code-line" data-line={showLineNums ? i + 1 : undefined}>
+              {tokens}
+              {i < highlightedLines.length - 1 ? '\n' : ''}
             </span>
           ))}
         </code>
       </pre>
     </div>
   );
-}
+});

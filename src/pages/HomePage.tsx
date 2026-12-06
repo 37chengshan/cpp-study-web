@@ -1,5 +1,5 @@
 import { Metric } from '../components/common/Metric';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -223,11 +223,18 @@ export function HomePage() {
     filteredChapters.length > 0 &&
     filteredChapters.every((ch) => expandedIds.includes(ch.id));
 
-  const toggleChapter = (id: ChapterId) => {
+  const toggleChapter = useCallback((id: ChapterId) => {
     setExpandedIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
-  };
+  }, []);
+
+  const handleSelectSection = useCallback(
+    (chId: ChapterId, secId: string) => {
+      navigate(`/study/${chId}/${secId}`);
+    },
+    [navigate]
+  );
 
   const toggleAllVisible = () => {
     if (allExpanded) {
@@ -402,9 +409,9 @@ export function HomePage() {
               <ChapterAccordionCard
                 chapter={chapter}
                 expanded={expandedIds.includes(chapter.id)}
-                onToggle={() => toggleChapter(chapter.id)}
+                onToggle={toggleChapter}
                 completedSectionIds={state.completedSectionIds}
-                onSelectSection={(chId, secId) => navigate(`/study/${chId}/${secId}`)}
+                onSelectSection={handleSelectSection}
               />
             </div>
           ))}

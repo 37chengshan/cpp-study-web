@@ -122,6 +122,24 @@ function SectionStudyContent({ chapter, section }: { chapter: ChapterCatalogEntr
   };
   const chapterQuestionCount = QUESTION_IDS_BY_CHAPTER[chapter.id].length;
 
+  useEffect(() => {
+    if (!chapterContent || import.meta.env.MODE === 'test') return;
+    const timer = window.setTimeout(() => {
+      if (next && next.chapter.id !== chapter.id) {
+        void loadChapterById(next.chapter.id).catch(() => undefined);
+      }
+      if (prev && prev.chapter.id !== chapter.id) {
+        void loadChapterById(prev.chapter.id).catch(() => undefined);
+      }
+    }, 320);
+    return () => window.clearTimeout(timer);
+  }, [chapter.id, chapterContent, next, prev]);
+
+  const prefetchAdjacentChapter = (targetChapterId: ChapterId) => {
+    if (import.meta.env.MODE === 'test' || targetChapterId === chapter.id) return;
+    void loadChapterById(targetChapterId).catch(() => undefined);
+  };
+
   const labMeta = section.labId ? getLabMetaById(section.labId) : undefined;
   const hasWideVisual = Boolean(section.labId || section.tracerIds?.length);
   const checklistDoneCount = chapterContent?.checklist.filter((item) =>
@@ -223,6 +241,8 @@ function SectionStudyContent({ chapter, section }: { chapter: ChapterCatalogEntr
                         to={`/study/${ch.id}/${sec.id}`}
                         className={`toc-section-link ${active ? 'is-active' : ''}`}
                         aria-current={active ? 'page' : undefined}
+                        onMouseEnter={() => prefetchAdjacentChapter(ch.id)}
+                        onFocus={() => prefetchAdjacentChapter(ch.id)}
                         onClick={(event) => selectTocSection(event, sec.id)}
                       >
                         {done ? (
@@ -424,7 +444,14 @@ function SectionStudyContent({ chapter, section }: { chapter: ChapterCatalogEntr
             </button>
           </div>
         ) : (
-          <p role="status" style={{ color: 'var(--muted)' }}>正在加载本章精讲...</p>
+          <div role="status" aria-busy="true">
+            <div className="editorial-skeleton" aria-hidden="true">
+              <span className="skeleton-line is-heading" />
+              <span className="skeleton-line is-body" />
+              <span className="skeleton-line is-body is-short" />
+            </div>
+            <p className="sr-status-note">正在加载本章精讲...</p>
+          </div>
         )}
 
         {/* Chapter Quiz Entry + Adjacent Section Navigation */}
@@ -458,6 +485,8 @@ function SectionStudyContent({ chapter, section }: { chapter: ChapterCatalogEntr
             <Link
               to={`/study/${prev.chapter.id}/${prev.section.id}`}
               className="study-nav-card"
+              onMouseEnter={() => prefetchAdjacentChapter(prev.chapter.id)}
+              onFocus={() => prefetchAdjacentChapter(prev.chapter.id)}
             >
               <span style={{ fontSize: 12.5, color: 'var(--muted)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <ArrowLeft size={13} /> 上一节
@@ -474,6 +503,8 @@ function SectionStudyContent({ chapter, section }: { chapter: ChapterCatalogEntr
             type="button"
             className="study-nav-card"
             style={{ alignItems: 'flex-end', textAlign: 'right' }}
+            onMouseEnter={next ? () => prefetchAdjacentChapter(next.chapter.id) : undefined}
+            onFocus={next ? () => prefetchAdjacentChapter(next.chapter.id) : undefined}
             onClick={continueStudy}
           >
             <span style={{ fontSize: 12.5, color: next ? 'var(--accent)' : 'var(--success)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>

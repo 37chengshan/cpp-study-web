@@ -196,7 +196,7 @@ export function TopNav({
 
           <button
             type="button"
-            className="icon-pill-btn icon-circle-btn"
+            className="icon-pill-btn icon-circle-btn theme-toggle-btn"
             onClick={onToggleTheme}
             aria-label={theme === 'dark' ? '切换浅色纸感模式' : '切换夜间护眼模式'}
             title={theme === 'dark' ? '切换浅色模式' : '切换深色模式'}

@@ -24,6 +24,17 @@ export function normalizeSearchText(value: string): string {
   return value.normalize('NFKC').trim().toLowerCase().replace(/\bppt\s*(?=\d)/g, 'ppt ');
 }
 
+const normalizedQuestionFieldsCache = new WeakMap<QuizQuestion, readonly string[]>();
+
+export function getNormalizedQuestionFields(question: QuizQuestion): readonly string[] {
+  let cached = normalizedQuestionFieldsCache.get(question);
+  if (!cached) {
+    cached = questionSearchFields(question).map(normalizeSearchText);
+    normalizedQuestionFieldsCache.set(question, cached);
+  }
+  return cached;
+}
+
 function getRecord(records: QuestionRecords, id: string): QuestionProgressRecord | undefined {
   return Object.hasOwn(records, id) ? records[id] : undefined;
 }
@@ -40,17 +51,41 @@ export function filterQuestions(
   questions: readonly QuizQuestion[], filter: QuestionFilter, records: QuestionRecords,
 ): QuizQuestion[] {
   const terms = searchTerms(filter.search ?? '');
-  return questions.filter((question) =>
-    (!filter.chapterId || filter.chapterId === 'all' || filter.chapterId === question.chapterId) &&
-    (!filter.type || filter.type === 'all' || filter.type === question.type) &&
-    (!filter.sourceTag || filter.sourceTag === 'all' || filter.sourceTag === question.sourceTag) &&
-    (!filter.status || filter.status === 'all' || (filter.status === 'mistake'
-      ? getMistakeBookStatus(getRecord(records, question.id)) !== undefined
-      : filter.status === (getRecord(records, question.id)?.status ?? 'unseen'))) &&
-    (!filter.minStars || filter.minStars <= question.stars) &&
-    (terms.length === 0 || terms.every((term) =>
-      questionSearchFields(question).some((field) => normalizeSearchText(field).includes(term)))),
-  );
+  const chapterFilter = filter.chapterId && filter.chapterId !== 'all' ? filter.chapterId : null;
+  const typeFilter = filter.type && filter.type !== 'all' ? filter.type : null;
+  const sourceFilter = filter.sourceTag && filter.sourceTag !== 'all' ? filter.sourceTag : null;
+  const statusFilter = filter.status && filter.status !== 'all' ? filter.status : null;
+  const minStars = filter.minStars && filter.minStars > 1 ? filter.minStars : 0;
+
+  return questions.filter((question) => {
+    if (chapterFilter && chapterFilter !== question.chapterId) return false;
+    if (typeFilter && typeFilter !== question.type) return false;
+    if (sourceFilter && sourceFilter !== question.sourceTag) return false;
+    if (minStars && question.stars < minStars) return false;
+    if (statusFilter) {
+      const rec = getRecord(records, question.id);
+      if (statusFilter === 'mistake') {
+        if (getMistakeBookStatus(rec) === undefined) return false;
+      } else if (statusFilter !== (rec?.status ?? 'unseen')) {
+        return false;
+      }
+    }
+    if (terms.length > 0) {
+      const fields = getNormalizedQuestionFields(question);
+      for (let i = 0; i < terms.length; i++) {
+        const term = terms[i];
+        let matched = false;
+        for (let j = 0; j < fields.length; j++) {
+          if (fields[j].includes(term)) {
+            matched = true;
+            break;
+          }
+        }
+        if (!matched) return false;
+      }
+    }
+    return true;
+  });
 }
 
 export function gradeChoiceQuestion(question: ChoiceQuestion, selectedIndex: number) {

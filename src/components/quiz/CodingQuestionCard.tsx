@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { memo, useEffect, useState, type KeyboardEvent } from 'react';
 import {
   CheckSquare,
   Code2,
@@ -54,7 +54,7 @@ function renderStatusPill(record?: QuestionProgressRecord, practiceMode = false)
   }
 }
 
-export function CodingQuestionCard({
+export const CodingQuestionCard = memo(function CodingQuestionCard({
   question,
   record,
   closedBookMode,
@@ -426,4 +426,4 @@ export function CodingQuestionCard({
       )}
     </article>
   );
-}
+});

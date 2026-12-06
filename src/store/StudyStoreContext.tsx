@@ -66,13 +66,16 @@ function loadProgress(): StudyProgressState {
 
 function applyTheme(theme: StudyProgressState['theme']) {
   writeStorage(THEME_STORAGE_KEY, theme);
-  if (typeof document !== 'undefined') {
-    document.documentElement.dataset.theme = theme;
-    const themeColor = getComputedStyle(document.documentElement).getPropertyValue('--theme-color').trim();
-    if (themeColor) {
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
-    }
-  }
+  if (typeof document === 'undefined') return;
+  // Theme is applied on route entry and updates; skip the expensive style read when the DOM already matches.
+  if (document.documentElement.dataset.theme === theme) return;
+  document.documentElement.dataset.theme = theme;
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (!metaTheme) return;
+  const themeColor =
+    getComputedStyle(document.documentElement).getPropertyValue('--theme-color').trim() ||
+    (theme === 'dark' ? '#1F1E1B' : '#EEEDE9');
+  metaTheme.setAttribute('content', themeColor);
 }
 
 function createProgressStore() {

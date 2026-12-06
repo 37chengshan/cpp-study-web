@@ -4,23 +4,29 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - 'docs/**'
+      - 'materials/**'
+      - 'supabase/**'
+      - '*.md'
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 jobs:
   build:
+    name: Test · Build · Package Pages
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: pages-build-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -28,11 +34,25 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Restore TypeScript incremental cache
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/tsbuildinfo
+          key: tsbuildinfo-${{ runner.os }}-${{ hashFiles('tsconfig*.json', 'package-lock.json') }}
+          restore-keys: |
+            tsbuildinfo-${{ runner.os }}-
+
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --prefer-offline --no-audit --no-fund
+
+      - name: Run incremental TypeScript check
+        run: npm run typecheck
+
+      - name: Run unit & integration tests
+        run: npm test
 
       - name: Build production bundle for GitHub Pages
-        run: npm run build
+        run: npm run build:bundle
         env:
           VITE_BASE_PATH: /cpp-study-web/
 
@@ -47,6 +67,9 @@ jobs:
           EOF
           touch dist/.nojekyll
 
+      - name: Audit bundle & write Actions Summary
+        run: node scripts/verify-dist.mjs --check-pages
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
@@ -56,11 +79,19 @@ jobs:
           path: dist
 
   deploy:
+    name: Deploy to GitHub Pages
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: build
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
