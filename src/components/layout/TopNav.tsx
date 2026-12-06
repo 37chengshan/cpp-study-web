@@ -5,16 +5,33 @@ import {
   Bell,
   BellOff,
   BookOpen,
+  CalendarRange,
+  ClipboardCheck,
   Cloud,
   CloudOff,
   Eye,
   EyeOff,
+  FileSpreadsheet,
+  FlaskConical,
+  ListChecks,
+  Menu,
   Moon,
   Search,
   Sun,
+  X,
+  type LucideIcon,
 } from 'lucide-react';
 import type { CloudSyncStatus, ThemeMode } from '../../types';
 import type { TopNavPath } from '../../utils/navDirection';
+
+const NAV_ITEMS: Array<{ to: TopNavPath; label: string; icon: LucideIcon }> = [
+  { to: '/', label: '课程总览', icon: BookOpen },
+  { to: '/labs', label: '交互实验室', icon: FlaskConical },
+  { to: '/quiz', label: '刷题自测', icon: ListChecks },
+  { to: '/mistakes', label: '错题本', icon: ClipboardCheck },
+  { to: '/mock', label: '模拟卷', icon: FileSpreadsheet },
+  { to: '/roadmap', label: '20 天路线', icon: CalendarRange },
+];
 
 interface TopNavProps {
   theme: ThemeMode;
@@ -50,7 +67,10 @@ export function TopNav({
   onPrefetchTab,
 }: TopNavProps) {
   const topbarRef = useRef<HTMLElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const menuCloseRef = useRef<HTMLButtonElement>(null);
   const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     let previous: boolean | undefined;
@@ -63,6 +83,48 @@ export function TopNav({
     window.addEventListener('scroll', syncScroll, { passive: true });
     return () => window.removeEventListener('scroll', syncScroll);
   }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    menuCloseRef.current?.focus({ preventScroll: true });
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const sheet = document.getElementById('mobile-nav-sheet');
+      const focusables = sheet
+        ? [...sheet.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')].filter(
+            (element) => element.offsetParent !== null,
+          )
+        : [];
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    const onViewportChange = () => {
+      if (window.innerWidth > 720) setMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onViewportChange, { passive: true });
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onViewportChange);
+      menuButtonRef.current?.focus({ preventScroll: true });
+    };
+  }, [menuOpen]);
+
   useLayoutEffect(() => {
     const header = topbarRef.current;
     if (!header) return;
@@ -103,11 +165,13 @@ export function TopNav({
   });
 
   return (
+    <>
     <header className={`topbar ${scrolled ? 'is-scrolled' : ''}`} ref={topbarRef}>
       <div className="topbar-inner">
         <NavLink to="/" className="brand-link" end {...tabBind('/')}>
           <BookOpen size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
-          <span>C++复习（测控技术与仪器）</span>
+          <span className="brand-title">C++复习</span>
+          <span className="brand-sub">（测控技术与仪器）</span>
         </NavLink>
 
         <nav className="nav-links segmented-track" aria-label="主导航" ref={navRef}>
@@ -155,7 +219,7 @@ export function TopNav({
 
           <button
             type="button"
-            className={`icon-pill-btn ${closedBookMode ? 'is-active' : ''}`}
+            className={`icon-pill-btn topbar-secondary-action ${closedBookMode ? 'is-active' : ''}`}
             onClick={onToggleClosedBook}
             aria-pressed={closedBookMode}
             aria-label="闭卷模式"
@@ -167,7 +231,7 @@ export function TopNav({
 
           <button
             type="button"
-            className={`icon-pill-btn ${syncStatus.connected ? 'is-active' : ''}`}
+            className={`icon-pill-btn topbar-secondary-action ${syncStatus.connected ? 'is-active' : ''}`}
             onClick={onOpenSync}
             onMouseEnter={onPrefetchSync}
             onFocus={onPrefetchSync}
@@ -185,7 +249,7 @@ export function TopNav({
 
           <button
             type="button"
-            className={`icon-pill-btn icon-circle-btn ${!soundEnabled ? 'is-active' : ''}`}
+            className={`icon-pill-btn icon-circle-btn topbar-secondary-action ${!soundEnabled ? 'is-active' : ''}`}
             onClick={onToggleSound}
             aria-pressed={!soundEnabled}
             aria-label={!soundEnabled ? '取消静音（开启微音效）' : '静音微音效'}
@@ -203,8 +267,112 @@ export function TopNav({
           >
             {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
           </button>
+
+          <button
+            ref={menuButtonRef}
+            type="button"
+            className="icon-pill-btn icon-circle-btn mobile-nav-trigger"
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-label={menuOpen ? '关闭导航菜单' : '打开导航菜单'}
+            aria-expanded={menuOpen}
+            aria-controls="mobile-nav-sheet"
+          >
+            {menuOpen ? <X size={16} /> : <Menu size={16} />}
+          </button>
         </div>
       </div>
     </header>
+
+    <div
+      className={`mobile-nav-scrim ${menuOpen ? 'is-open' : ''}`}
+      onClick={() => setMenuOpen(false)}
+      aria-hidden="true"
+      hidden={!menuOpen}
+    />
+    <div
+      id="mobile-nav-sheet"
+      className={`mobile-nav-sheet ${menuOpen ? 'is-open' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="站点导航与偏好设置"
+      hidden={!menuOpen}
+    >
+      <div className="mobile-nav-head">
+        <span className="mono-num">NAV · 导航</span>
+        <button
+          ref={menuCloseRef}
+          type="button"
+          className="mobile-nav-close"
+          onClick={() => setMenuOpen(false)}
+          aria-label="关闭导航菜单"
+        >
+          <X size={18} />
+        </button>
+      </div>
+
+      <nav className="mobile-nav-links" aria-label="移动端主导航">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.to === '/'}
+              className={({ isActive }) => `mobile-nav-link ${isActive ? 'is-active' : ''}`}
+              onClick={(e) => {
+                setMenuOpen(false);
+                onNavigateTab?.(item.to, e);
+              }}
+              onPointerDown={() => onPrefetchTab?.(item.to)}
+            >
+              <Icon size={17} aria-hidden="true" />
+              <span>{item.label}</span>
+              {item.to === '/mistakes' && mistakeCount > 0 && (
+                <span className="tag-pill is-accent mono-num">{mistakeCount}</span>
+              )}
+            </NavLink>
+          );
+        })}
+      </nav>
+
+      <div className="mobile-nav-secondary">
+        <button
+          type="button"
+          onClick={() => {
+            onToggleClosedBook();
+            setMenuOpen(false);
+          }}
+          aria-pressed={closedBookMode}
+        >
+          {closedBookMode ? <EyeOff size={16} /> : <Eye size={16} />}
+          <span>闭卷模式</span>
+          <span className="mono-num">{closedBookMode ? '已开启' : '已关闭'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onOpenSync();
+            setMenuOpen(false);
+          }}
+        >
+          {syncStatus.configured || syncStatus.connected ? <Cloud size={16} /> : <CloudOff size={16} />}
+          <span>备份 / 云同步</span>
+          <span className="mono-num">{syncStatus.connected ? '已连接' : '未连接'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onToggleSound?.();
+            setMenuOpen(false);
+          }}
+          aria-pressed={!soundEnabled}
+        >
+          {soundEnabled ? <Bell size={16} /> : <BellOff size={16} />}
+          <span>微音效</span>
+          <span className="mono-num">{soundEnabled ? '已开启' : '已静音'}</span>
+        </button>
+      </div>
+    </div>
+  </>
   );
 }

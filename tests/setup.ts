@@ -23,37 +23,62 @@ function createMemoryStorage(): Storage {
   };
 }
 
-function hasWorkingStorage(candidate: unknown): candidate is Storage {
+/**
+ * Node 22.12+/24 ships an experimental WebStorage stub that can shadow jsdom's
+ * `localStorage` and throw on use. Verify a candidate round-trips before trusting it;
+ * a real jsdom Storage stays in place so tests can still spy on `Storage.prototype`.
+ */
+function isUsableStorage(candidate: unknown): candidate is Storage {
   if (!candidate || typeof candidate !== 'object') return false;
   const storage = candidate as Storage;
-  return (
-    typeof storage.getItem === 'function' &&
-    typeof storage.setItem === 'function' &&
-    typeof storage.removeItem === 'function' &&
-    typeof storage.clear === 'function'
-  );
+  if (
+    typeof storage.getItem !== 'function' ||
+    typeof storage.setItem !== 'function' ||
+    typeof storage.removeItem !== 'function' ||
+    typeof storage.clear !== 'function'
+  ) {
+    return false;
+  }
+  const probeKey = '__storage_probe__';
+  try {
+    storage.setItem(probeKey, '1');
+    const ok = storage.getItem(probeKey) === '1';
+    storage.removeItem(probeKey);
+    return ok;
+  } catch {
+    return false;
+  }
 }
 
 function ensureCompliantStorage(name: 'localStorage' | 'sessionStorage') {
-  const globalDesc = Object.getOwnPropertyDescriptor(globalThis, name);
-  const winDesc = typeof window !== 'undefined' ? Object.getOwnPropertyDescriptor(window, name) : undefined;
+  let resolved: Storage | null = null;
 
-  let current: unknown;
-  // Avoid invoking Node 22+ lazy experimental WebStorage getter when --localstorage-file is unset.
-  if (winDesc && 'value' in winDesc && hasWorkingStorage(winDesc.value)) {
-    current = winDesc.value;
-  } else if (globalDesc && 'value' in globalDesc && hasWorkingStorage(globalDesc.value)) {
-    current = globalDesc.value;
-  }
-
-  const resolved = hasWorkingStorage(current) ? current : createMemoryStorage();
-
-  Object.defineProperty(globalThis, name, {
-    value: resolved,
-    configurable: true,
-    writable: true,
-  });
   if (typeof window !== 'undefined') {
+    try {
+      const candidate = window[name];
+      if (isUsableStorage(candidate)) resolved = candidate;
+    } catch {
+      // A half-initialized global WebStorage stub throws on access; fall through.
+    }
+  }
+  if (!resolved) {
+    try {
+      const candidate = (globalThis as Record<string, unknown>)[name];
+      if (isUsableStorage(candidate)) resolved = candidate;
+    } catch {
+      // See above.
+    }
+  }
+  if (!resolved) resolved = createMemoryStorage();
+
+  if ((globalThis as Record<string, unknown>)[name] !== resolved) {
+    Object.defineProperty(globalThis, name, {
+      value: resolved,
+      configurable: true,
+      writable: true,
+    });
+  }
+  if (typeof window !== 'undefined' && window[name] !== resolved) {
     Object.defineProperty(window, name, {
       value: resolved,
       configurable: true,

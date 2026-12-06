@@ -98,6 +98,8 @@ export function TweaksPanel({
         className={`tweaks-trigger ${open ? 'is-active' : ''}`}
         aria-expanded={open}
         aria-controls="tweaks-drawer"
+        aria-label="外观与动效设置"
+        title="外观与动效设置"
         onClick={() => (open ? closePanel(true) : setOpen(true))}
       >
         <SlidersHorizontal size={14} />

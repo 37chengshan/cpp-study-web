@@ -143,16 +143,23 @@ export const CodeBlock = memo(function CodeBlock({
           {copied ? '已复制' : '复制'}
         </button>
       </div>
-      <pre>
-        <code>
-          {highlightedLines.map((tokens, i) => (
-            <span key={i} className="code-line" data-line={showLineNums ? i + 1 : undefined}>
-              {tokens}
-              {i < highlightedLines.length - 1 ? '\n' : ''}
-            </span>
-          ))}
-        </code>
-      </pre>
+      <div className="code-scroll">
+        {showLineNums && (
+          <div className="code-line-nums" aria-hidden="true">
+            {highlightedLines.map((_, i) => i + 1).join('\n')}
+          </div>
+        )}
+        <pre>
+          <code>
+            {highlightedLines.map((tokens, i) => (
+              <span key={i} className="code-line" data-line={showLineNums ? i + 1 : undefined}>
+                {tokens}
+                {i < highlightedLines.length - 1 ? '\n' : ''}
+              </span>
+            ))}
+          </code>
+        </pre>
+      </div>
     </div>
   );
 });

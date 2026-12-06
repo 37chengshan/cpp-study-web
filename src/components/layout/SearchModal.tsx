@@ -121,16 +121,15 @@ export function SearchModal({ open, onClose, onExited, draft }: SearchModalProps
     >
       <div ref={panelRef} className="modal-panel">
         <div className="modal-header">
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <Search size={18} style={{ color: 'var(--accent)' }} />
-            <h2 style={{ fontSize: 20 }}>检索知识点、原题与实验室</h2>
+          <div className="modal-title-group">
+            <Search size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+            <h2>检索知识点、原题与实验室</h2>
           </div>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          <div className="modal-header-actions">
             <kbd className="kbd-hint" aria-hidden="true">Esc</kbd>
             <button
               type="button"
-              className="btn-ghost"
-              style={{ minHeight: 32, padding: '4px 10px' }}
+              className="btn-ghost modal-close-btn"
               onClick={onClose}
               aria-label="关闭搜索"
             >
