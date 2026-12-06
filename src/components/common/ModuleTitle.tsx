@@ -41,9 +41,8 @@ export function ModuleTitle({
   style,
   trailing,
 }: ModuleTitleProps) {
-  const { direction, transitionId, isViewTransition } = useNavDirection();
+  const { direction, transitionId } = useNavDirection();
   const isForward = direction !== 'backward';
-  const baseDelay = isViewTransition ? 35 : 0;
 
   const fullText = segments.map((seg) => seg.text).join('');
 
@@ -98,7 +97,7 @@ export function ModuleTitle({
           { opacity: 0.95, offset: 0.85 },
           { opacity: 0, transform: `translateX(${isForward ? w : 0}px)` },
         ],
-        { duration: 430, delay: baseDelay, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+        { duration: 430, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
       );
       safeAnim(
         ruleRef.current,
@@ -108,7 +107,7 @@ export function ModuleTitle({
           { opacity: 0.9, transformOrigin: isForward ? 'right center' : 'left center', transform: 'scaleX(1)', offset: 0.53 },
           { opacity: 0, transformOrigin: isForward ? 'right center' : 'left center', transform: 'scaleX(0)' },
         ],
-        { duration: 540, delay: baseDelay, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+        { duration: 540, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
       );
       ordered.forEach((ch, i) => {
         safeAnim(
@@ -120,7 +119,7 @@ export function ModuleTitle({
           ],
           {
             duration: 360,
-            delay: baseDelay + i * perDelay,
+            delay: i * perDelay,
             easing: 'cubic-bezier(0.2, 0.9, 0.15, 1)',
             fill: 'both',
           }
@@ -136,7 +135,7 @@ export function ModuleTitle({
           { opacity: 0.4, transformOrigin: isForward ? 'right center' : 'left center', transform: 'scaleX(1) scaleY(0.12)', offset: 0.82 },
           { opacity: 0, transformOrigin: isForward ? 'right center' : 'left center', transform: 'scaleX(0.2) scaleY(0.05)' },
         ],
-        { duration: 600, delay: baseDelay, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+        { duration: 600, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
       );
       ordered.forEach((ch, i) => {
         const dy = i % 2 === 0 ? -8 : 8;
@@ -149,7 +148,7 @@ export function ModuleTitle({
           ],
           {
             duration: 380,
-            delay: baseDelay + i * perDelay,
+            delay: i * perDelay,
             easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
             fill: 'both',
           }
@@ -168,7 +167,7 @@ export function ModuleTitle({
           { opacity: 0.88, offset: 0.88 },
           { opacity: 0, transform: `translateX(${endX}px)` },
         ],
-        { duration: 640, delay: baseDelay, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+        { duration: 640, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
       );
       ordered.forEach((ch, i) => {
         const endColor = ch.dataset.em === '1' ? 'var(--accent)' : 'var(--ink)';
@@ -181,7 +180,7 @@ export function ModuleTitle({
           ],
           {
             duration: 340,
-            delay: baseDelay + i * perDelay,
+            delay: i * perDelay,
             easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
             fill: 'both',
           }
@@ -197,7 +196,7 @@ export function ModuleTitle({
           { opacity: 0.9, transformOrigin: isForward ? 'right center' : 'left center', transform: 'scaleX(1)', offset: 0.42 },
           { opacity: 0, transformOrigin: isForward ? 'right center' : 'left center', transform: 'scaleX(0)' },
         ],
-        { duration: 600, delay: baseDelay, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+        { duration: 600, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
       );
       safeAnim(
         ribbonRef.current,
@@ -206,7 +205,7 @@ export function ModuleTitle({
           { opacity: 1, transform: `translateX(${isForward ? w * 0.38 : w * 0.44}px)`, offset: 0.4 },
           { opacity: 0, transform: `translateX(${isForward ? w + 10 : -42}px)` },
         ],
-        { duration: 460, delay: baseDelay + 75, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+        { duration: 460, delay: 75, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
       );
       ordered.forEach((ch, i) => {
         safeAnim(
@@ -218,7 +217,7 @@ export function ModuleTitle({
           ],
           {
             duration: 420,
-            delay: baseDelay + 45 + i * perDelay,
+            delay: 45 + i * perDelay,
             easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
             fill: 'both',
           }
@@ -233,7 +232,7 @@ export function ModuleTitle({
           { transformOrigin: isForward ? 'right center' : 'left center', transform: 'scaleX(1)', offset: 0.46 },
           { transformOrigin: isForward ? 'right center' : 'left center', transform: 'scaleX(0)' },
         ],
-        { duration: 480, delay: baseDelay, easing: 'cubic-bezier(0.77, 0, 0.175, 1)', fill: 'both' }
+        { duration: 480, easing: 'cubic-bezier(0.77, 0, 0.175, 1)', fill: 'both' }
       );
       safeAnim(
         wipeWrapRef.current,
@@ -242,7 +241,7 @@ export function ModuleTitle({
           { opacity: 0, offset: 0.42 },
           { opacity: 1, transform: 'translateX(0) scaleX(1)', filter: 'blur(0px)' },
         ],
-        { duration: 580, delay: baseDelay, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'both' }
+        { duration: 580, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'both' }
       );
     } else if (variant === 'roadmap') {
       const perDelay = ordered.length > 1 ? 220 / ordered.length : 0;
@@ -253,7 +252,7 @@ export function ModuleTitle({
           { opacity: 0.9, transformOrigin: isForward ? 'left center' : 'right center', transform: 'scaleX(1)', offset: 0.72 },
           { opacity: 0, transformOrigin: isForward ? 'left center' : 'right center', transform: 'scaleX(1)' },
         ],
-        { duration: 640, delay: baseDelay, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+        { duration: 640, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
       );
       safeAnim(
         trackBeadRef.current,
@@ -262,7 +261,7 @@ export function ModuleTitle({
           { opacity: 1, transform: `translateX(${isForward ? w : 0}px) scale(1.15)`, offset: 0.72 },
           { opacity: 0, transform: `translateX(${isForward ? w : 0}px) scale(0.85)` },
         ],
-        { duration: 640, delay: baseDelay, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+        { duration: 640, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
       );
       ordered.forEach((ch, i) => {
         safeAnim(
@@ -274,7 +273,7 @@ export function ModuleTitle({
           ],
           {
             duration: 350,
-            delay: baseDelay + i * perDelay,
+            delay: i * perDelay,
             easing: 'cubic-bezier(0.2, 0.9, 0.15, 1)',
             fill: 'both',
           }
@@ -284,7 +283,7 @@ export function ModuleTitle({
 
     activeAnimsRef.current = anims;
     return cancelAll;
-  }, [variant, transitionId, isForward, baseDelay, fullText]);
+  }, [variant, transitionId, isForward, fullText]);
 
   const Tag = as;
   const useChars = variant !== 'mock';

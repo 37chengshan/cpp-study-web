@@ -20,19 +20,24 @@ const labModules = {
     import('./TcpSocketLab').then((module) => module.TcpSocketLab)),
 } satisfies Record<LabId, unknown>;
 
-export function preloadLabById(labId: LabId) {
-  return labModules[labId].preload();
+export function preloadLabById(labId: string) {
+  return Object.hasOwn(labModules, labId) ? labModules[labId as LabId].preload() : undefined;
 }
 
-export function LabStage({ labId }: { labId: LabId }) {
+export function LabStage({ labId, bareSuspense = false }: { labId: LabId; bareSuspense?: boolean }) {
   const { Component } = labModules[labId];
+  const content = bareSuspense ? (
+    <Component />
+  ) : (
+    <Suspense fallback={
+      <p className="lab-frame" role="status" style={{ color: 'var(--muted)' }}>正在加载本实验...</p>
+    }>
+      <Component />
+    </Suspense>
+  );
   return (
     <ChunkErrorBoundary resetKey={labId} label="本实验" className="lab-frame">
-      <Suspense fallback={
-        <p className="lab-frame" role="status" style={{ color: 'var(--muted)' }}>正在加载本实验...</p>
-      }>
-        <Component />
-      </Suspense>
+      {content}
     </ChunkErrorBoundary>
   );
 }

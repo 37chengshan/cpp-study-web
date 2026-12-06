@@ -119,6 +119,34 @@ it('commits a cold quiz URL and its accessible placeholder while the module is p
   expect(host.querySelector('h1')?.textContent).toBe('刷题页面');
 });
 
+it('uses in-shell route-stage slide without startViewTransition on warm tab switches', async () => {
+  quizGate.mockResolvedValue(undefined);
+  const transition = vi.fn();
+  Object.defineProperty(document, 'startViewTransition', { configurable: true, value: transition });
+  try {
+    await mount('/');
+    const quizLink = host.querySelector<HTMLAnchorElement>('nav a[href="#/quiz"]')!;
+    await act(async () => quizLink.click());
+    await act(async () => { await vi.dynamicImportSettled(); });
+
+    expect(location.hash).toBe('#/quiz');
+    expect(transition).not.toHaveBeenCalled();
+    expect(document.documentElement.dataset.vtDir).toBeUndefined();
+    expect(host.querySelector<HTMLElement>('.route-stage')?.dataset.navDir).toBe('forward');
+
+    const homeLink = host.querySelector<HTMLAnchorElement>('nav a[href="#/"]')!;
+    await act(async () => homeLink.click());
+    await act(async () => { await vi.dynamicImportSettled(); });
+
+    expect(location.hash).toBe('#/');
+    expect(transition).not.toHaveBeenCalled();
+    expect(document.documentElement.dataset.vtDir).toBeUndefined();
+    expect(host.querySelector<HTMLElement>('.route-stage')?.dataset.navDir).toBe('backward');
+  } finally {
+    Reflect.deleteProperty(document, 'startViewTransition');
+  }
+});
+
 it.each([
   { scenario: 'unchanged draft', edits: [], expected: '' },
   { scenario: 'different text', edits: ['test-replacement'], expected: 'test-replacement' },

@@ -129,8 +129,8 @@ export function PinyinHeading({
   className?: string;
   trailing?: ReactNode;
 }) {
-  const { isViewTransition, transitionId } = useNavDirection();
-  const baseDelay = isViewTransition ? 190 : 30;
+  const { transitionId } = useNavDirection();
+  const baseDelay = 30;
   const [frame, setFrame] = useState<PinyinFrame>(() =>
     prefersReducedMotion() ? FINAL_FRAME : { committed: [], preedit: null, done: false }
   );

@@ -5,7 +5,6 @@ export type NavDirection = 'forward' | 'backward' | 'initial';
 export interface NavDirectionState {
   direction: NavDirection;
   transitionId: number;
-  isViewTransition: boolean;
 }
 
 const TOP_NAV_PATHS = ['/', '/labs', '/quiz', '/mistakes', '/mock', '/roadmap'] as const;
@@ -27,7 +26,6 @@ export function getNavDirection(from: string, to: string): NavDirection {
 const NavDirectionContext = createContext<NavDirectionState>({
   direction: 'initial',
   transitionId: 0,
-  isViewTransition: false,
 });
 
 export function NavDirectionProvider({

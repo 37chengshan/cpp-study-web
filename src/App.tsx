@@ -2,14 +2,12 @@ import {
   Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
   type ComponentType, type MouseEvent,
 } from 'react';
-import { flushSync } from 'react-dom';
 import {
   HashRouter,
   Navigate,
   Route,
   Routes,
   useLocation,
-  useNavigate,
 } from 'react-router-dom';
 import { ChunkErrorBoundary } from './components/common/ChunkErrorBoundary';
 import { BootSplash } from './components/layout/BootSplash';
@@ -42,12 +40,68 @@ function createQuestionTabRoute(
   return createTabRoute(async () => {
     const [Page, bank] = await Promise.all([loadPage(), import('./data/questions')]);
     return () => <Page bank={bank} />;
-  }, loadPage);
+  });
+}
+
+function getRequestedLabsQuery(): { tracer?: string; lab?: string } {
+  if (typeof window === 'undefined') return {};
+  const hash = window.location.hash;
+  const queryStart = hash.indexOf('?');
+  if (queryStart < 0) return {};
+  const routePath = (hash.slice(1, queryStart).replace(/\/+$/, '') || '/').toLowerCase();
+  if (routePath !== '/labs') return {};
+  const params = new URLSearchParams(hash.slice(queryStart + 1));
+  return {
+    tracer: params.get('tracer') ?? undefined,
+    lab: params.get('lab') ?? undefined,
+  };
+}
+
+function createLabsTabRoute() {
+  const hub = createLoadableComponent(() =>
+    import('./pages/LabsHubPage').then((m) => m.LabsHubPage),
+  );
+  const preloadRequestedTarget = () => {
+    const query = getRequestedLabsQuery();
+    if (query.tracer) {
+      return Promise.all([
+        import('./data/tracerCatalog'),
+        import('./components/labs/loadTracerPanels'),
+      ]).then(([catalog, tracerModule]) =>
+        catalog.TRACER_IDS.includes(query.tracer!)
+          ? tracerModule.preloadTracerHub?.()?.catch(() => undefined)
+          : undefined,
+      );
+    }
+    if (query.lab && query.lab !== 'pointer-memory') {
+      return import('./components/labs/LabStage').then((stageModule) =>
+        stageModule.preloadLabById?.(query.lab!)?.catch(() => undefined),
+      );
+    }
+    return Promise.all([
+      import('./components/labs/LabStage'),
+      import('./components/labs/PointerMemoryLab').catch(() => undefined),
+    ]).then(([stageModule]) =>
+      stageModule.preloadLabById?.('pointer-memory')?.catch(() => undefined),
+    );
+  };
+  const { Component: Page, preload, isReady } = createLoadableComponent(async () => {
+    const [LabsHubPage] = await Promise.all([
+      hub.preload(),
+      preloadRequestedTarget().catch(() => undefined),
+    ]);
+    return LabsHubPage;
+  });
+  const prefetch = () => Promise.all([
+    hub.preload().catch(() => undefined),
+    preloadRequestedTarget().catch(() => undefined),
+  ]);
+  return { Page, preload, isReady, prefetch };
 }
 
 const TAB_ROUTES = {
   '/': createTabRoute(() => import('./pages/HomePage').then((m) => m.HomePage)),
-  '/labs': createTabRoute(() => import('./pages/LabsHubPage').then((m) => m.LabsHubPage)),
+  '/labs': createLabsTabRoute(),
   '/quiz': createQuestionTabRoute(() => import('./pages/QuizHubPage').then((m) => m.QuizHubPage)),
   '/mistakes': createQuestionTabRoute(() => import('./pages/MistakeBookPage').then((m) => m.MistakeBookPage)),
   '/mock': createQuestionTabRoute(() => import('./pages/MockExamPage').then((m) => m.MockExamPage)),
@@ -170,64 +224,38 @@ function AppShell() {
   const openSync = useCallback(() => setModal({ kind: 'sync', open: true }), []);
 
   const location = useLocation();
-  const navigate = useNavigate();
   const fullPath = `${location.pathname}${location.search}`;
 
   const [previousPath, setPreviousPath] = useState(location.pathname);
   const [navState, setNavState] = useState<NavDirectionState>({
     direction: 'initial',
     transitionId: 0,
-    isViewTransition: false,
   });
   const [animateRouteStage, setAnimateRouteStage] = useState(false);
-  const snapshotPath = useRef<string | null>(null);
-  const navRequest = useRef(0);
-  const activeTransition = useRef<ReturnType<Document['startViewTransition']> | null>(null);
 
   if (previousPath !== location.pathname) {
     const direction = getNavDirection(previousPath, location.pathname);
-    const isViewTransition = snapshotPath.current === location.pathname;
     setPreviousPath(location.pathname);
     setNavState({
       direction,
       transitionId: navState.transitionId + 1,
-      isViewTransition,
     });
-    setAnimateRouteStage(direction !== 'initial' && !isViewTransition && !prefersReducedMotion());
+    setAnimateRouteStage(direction !== 'initial' && !prefersReducedMotion());
   }
 
   usePointerMicroEffects(location.pathname);
 
-  const skipTransition = useCallback(() => {
-    activeTransition.current?.skipTransition();
-    activeTransition.current = null;
-    delete document.documentElement.dataset.vtDir;
-  }, []);
-
-  const cancelNavigation = useCallback(() => {
-    navRequest.current++;
-    skipTransition();
-  }, [skipTransition]);
-
   useLayoutEffect(() => {
-    if (snapshotPath.current !== location.pathname) cancelNavigation();
     closeModal();
-  }, [location.key, location.pathname, cancelNavigation, closeModal]);
+  }, [location.key, location.pathname, closeModal]);
 
   useEffect(() => {
-    const unsubscribe = subscribeToMotionPreference(() => {
+    return subscribeToMotionPreference(() => {
       if (prefersReducedMotion()) {
-        skipTransition();
         setAnimateRouteStage(false);
       }
     });
-    window.addEventListener('popstate', cancelNavigation);
-    return () => {
-      unsubscribe();
-      window.removeEventListener('popstate', cancelNavigation);
-      cancelNavigation();
-    };
-  }, [cancelNavigation, skipTransition]);
+  }, []);
 
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
@@ -266,47 +294,12 @@ function AppShell() {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
         return;
       }
-      cancelNavigation();
-      const direction = getNavDirection(location.pathname, to);
       const target = TAB_ROUTES[to];
       if (!target.isReady()) {
-        e.preventDefault();
-        navigate(to);
         void target.preload().catch(() => undefined);
-        return;
-      }
-      if (direction === 'initial' || prefersReducedMotion() || !document.startViewTransition) return;
-
-      e.preventDefault();
-      const request = navRequest.current;
-
-      document.documentElement.dataset.vtDir = direction;
-      try {
-        const transition = document.startViewTransition(() => {
-          if (request !== navRequest.current) return;
-          const animate = activeTransition.current === transition && !prefersReducedMotion();
-          snapshotPath.current = animate ? to : null;
-          try {
-            flushSync(() => navigate(to));
-          } finally {
-            snapshotPath.current = null;
-          }
-        });
-        activeTransition.current = transition;
-        const clear = () => {
-          if (activeTransition.current !== transition) return;
-          activeTransition.current = null;
-          delete document.documentElement.dataset.vtDir;
-        };
-        void transition.ready.catch(() => undefined);
-        void transition.updateCallbackDone.catch(() => undefined);
-        void transition.finished.then(clear, clear);
-      } catch {
-        skipTransition();
-        navigate(to);
       }
     },
-    [cancelNavigation, location.pathname, navigate, skipTransition]
+    []
   );
 
   const mistakeCount = useMemo(() => countCurrentMistakes(state.questionRecords), [state.questionRecords]);

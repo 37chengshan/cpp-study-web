@@ -1,7 +1,7 @@
 import { ModuleTitle, type TitleSegment } from '../components/common/ModuleTitle';
 import { SegmentedTabs } from '../components/common/SegmentedTabs';
 import { ChunkErrorBoundary } from '../components/common/ChunkErrorBoundary';
-import { Suspense, useEffect, useState } from 'react';
+import { startTransition, Suspense, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowRight, FlaskConical, PlayCircle } from 'lucide-react';
 import { getChapterCatalogEntry } from '../data/chapterCatalog';
@@ -29,7 +29,7 @@ const labIndexLabels: Record<LabId, string> = {
 };
 
 function prefetchLab(labId: LabId) {
-  void preloadLabById(labId).catch(() => undefined);
+  void preloadLabById(labId)?.catch(() => undefined);
 }
 
 function prefetchTracers() {
@@ -66,11 +66,15 @@ export function LabsHubPage() {
   const firstSectionId = targetChapter?.sections[0]?.id;
 
   const selectLab = (labId: LabId) => {
-    setSearchParams({ lab: labId });
+    startTransition(() => {
+      setSearchParams({ lab: labId });
+    });
   };
 
   const selectTracer = (tracerId: string) => {
-    setSearchParams({ tracer: tracerId });
+    startTransition(() => {
+      setSearchParams({ tracer: tracerId });
+    });
   };
 
   return (
@@ -90,6 +94,7 @@ export function LabsHubPage() {
             aria-pressed={mode === 'labs'}
             onMouseEnter={() => prefetchLab(currentLab.id)}
             onFocus={() => prefetchLab(currentLab.id)}
+            onPointerDown={() => prefetchLab(currentLab.id)}
             onClick={() => selectLab(currentLab.id)}
           >
             <FlaskConical size={14} style={{ marginRight: 6, verticalAlign: -2 }} />
@@ -101,6 +106,7 @@ export function LabsHubPage() {
             aria-pressed={mode === 'tracers'}
             onMouseEnter={prefetchTracers}
             onFocus={prefetchTracers}
+            onPointerDown={prefetchTracers}
             onClick={() => selectTracer(currentTracerId)}
           >
             <PlayCircle size={14} style={{ marginRight: 6, verticalAlign: -2 }} />
@@ -109,53 +115,56 @@ export function LabsHubPage() {
         </SegmentedTabs>
       </div>
 
-      {mode === 'labs' ? (
-        <>
-          <SegmentedTabs className="hub-selector-rail" role="group" aria-label="实验索引">
-            {LABS_META.map((lab) => {
-              const isSelected = lab.id === currentLab.id;
-              return (
-                <button
-                  key={lab.id}
-                  type="button"
-                  className={`hub-selector-chip ${isSelected ? 'is-active' : ''}`}
-                  aria-pressed={isSelected}
-                  title={lab.title}
-                  onMouseEnter={() => prefetchLab(lab.id)}
-                  onFocus={() => prefetchLab(lab.id)}
-                  onClick={() => selectLab(lab.id)}
-                >
-                  {labIndexLabels[lab.id]}
-                </button>
-              );
-            })}
-          </SegmentedTabs>
+      <Suspense fallback={
+        <p className="lab-frame" role="status" style={{ color: 'var(--muted)' }}>
+          {mode === 'tracers' ? '正在加载追踪器...' : '正在加载本实验...'}
+        </p>
+      }>
+        {mode === 'labs' ? (
+          <>
+            <SegmentedTabs className="hub-selector-rail" role="group" aria-label="实验索引">
+              {LABS_META.map((lab) => {
+                const isSelected = lab.id === currentLab.id;
+                return (
+                  <button
+                    key={lab.id}
+                    type="button"
+                    className={`hub-selector-chip ${isSelected ? 'is-active' : ''}`}
+                    aria-pressed={isSelected}
+                    title={lab.title}
+                    onMouseEnter={() => prefetchLab(lab.id)}
+                    onFocus={() => prefetchLab(lab.id)}
+                    onPointerDown={() => prefetchLab(lab.id)}
+                    onClick={() => selectLab(lab.id)}
+                  >
+                    {labIndexLabels[lab.id]}
+                  </button>
+                );
+              })}
+            </SegmentedTabs>
 
-          <section aria-label={currentLab.title}>
-            <LabStage labId={currentLab.id} />
-            <div className="chapter-submeta" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>操作建议：{currentLab.guideLine}</span>
-              {targetChapter && firstSectionId && (
-                <Link
-                  to={`/study/${targetChapter.id}/${firstSectionId}`}
-                  className="btn-secondary"
-                  style={{ minHeight: 34, padding: '6px 14px', fontSize: 13 }}
-                >
-                  前往第 {targetChapter.order} 章精读 <ArrowRight size={14} />
-                </Link>
-              )}
-            </div>
-          </section>
-        </>
-      ) : (
-        <ChunkErrorBoundary resetKey={currentTracerId} label="追踪器" className="lab-frame">
-          <Suspense fallback={
-            <p className="lab-frame" role="status" style={{ color: 'var(--muted)' }}>正在加载追踪器...</p>
-          }>
+            <section aria-label={currentLab.title}>
+              <LabStage labId={currentLab.id} bareSuspense />
+              <div className="chapter-submeta" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>操作建议：{currentLab.guideLine}</span>
+                {targetChapter && firstSectionId && (
+                  <Link
+                    to={`/study/${targetChapter.id}/${firstSectionId}`}
+                    className="btn-secondary"
+                    style={{ minHeight: 34, padding: '6px 14px', fontSize: 13 }}
+                  >
+                    前往第 {targetChapter.order} 章精读 <ArrowRight size={14} />
+                  </Link>
+                )}
+              </div>
+            </section>
+          </>
+        ) : (
+          <ChunkErrorBoundary resetKey={currentTracerId} label="追踪器" className="lab-frame">
             <TracerHubPanel tracerId={currentTracerId} onSelectTracer={selectTracer} />
-          </Suspense>
-        </ChunkErrorBoundary>
-      )}
+          </ChunkErrorBoundary>
+        )}
+      </Suspense>
     </main>
   );
 }

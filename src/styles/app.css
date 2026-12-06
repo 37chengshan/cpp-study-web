@@ -46,83 +46,24 @@
   overflow-x: clip;
 }
 
-:root[data-vt-dir] {
-  view-transition-name: none;
-}
-
-:root[data-vt-dir] .route-stage-viewport {
-  view-transition-name: route-page;
-}
-
-::view-transition {
-  pointer-events: none;
-  clip-path: inset(var(--topbar-height, var(--nav-height)) 0 0);
-}
-
-::view-transition-group(route-page) {
-  animation-duration: 240ms;
-  animation-timing-function: var(--ease-out);
-}
-
-::view-transition-old(route-page),
-::view-transition-new(route-page) {
-  mix-blend-mode: normal;
-}
-
-:root[data-vt-dir="forward"]::view-transition-old(route-page) {
-  animation: vt-out-left 210ms var(--ease-out) both;
-}
-
-:root[data-vt-dir="forward"]::view-transition-new(route-page) {
-  animation: vt-in-right 250ms var(--ease-out) both;
-}
-
-:root[data-vt-dir="backward"]::view-transition-old(route-page) {
-  animation: vt-out-right 210ms var(--ease-out) both;
-}
-
-:root[data-vt-dir="backward"]::view-transition-new(route-page) {
-  animation: vt-in-left 250ms var(--ease-out) both;
-}
-
-@keyframes vt-out-left {
-  from { opacity: 1; transform: translate3d(0, 0, 0); }
-  to { opacity: 0; transform: translate3d(-34px, 0, 0); }
-}
-
-@keyframes vt-in-right {
-  from { opacity: 0; transform: translate3d(34px, 0, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-
-@keyframes vt-out-right {
-  from { opacity: 1; transform: translate3d(0, 0, 0); }
-  to { opacity: 0; transform: translate3d(34px, 0, 0); }
-}
-
-@keyframes vt-in-left {
-  from { opacity: 0; transform: translate3d(-34px, 0, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion="reduced"]) .route-stage[data-nav-dir="forward"] {
-    animation: route-slide-in-right 240ms var(--ease-out);
+    animation: route-slide-in-right 170ms var(--ease-out);
   }
 
   :root:not([data-motion="reduced"]) .route-stage[data-nav-dir="backward"] {
-    animation: route-slide-in-left 240ms var(--ease-out);
+    animation: route-slide-in-left 170ms var(--ease-out);
   }
 }
 
 @keyframes route-slide-in-right {
-  from { opacity: 0; transform: translate3d(26px, 0, 0); }
-  to { opacity: 1; transform: none; }
+  from { transform: translate3d(14px, 0, 0); }
+  to { transform: none; }
 }
 
 @keyframes route-slide-in-left {
-  from { opacity: 0; transform: translate3d(-26px, 0, 0); }
-  to { opacity: 1; transform: none; }
+  from { transform: translate3d(-14px, 0, 0); }
+  to { transform: none; }
 }
 
 .topbar-inner {
@@ -1818,6 +1759,9 @@
   box-shadow: var(--shadow-active-pill);
   pointer-events: none;
   z-index: -1;
+  transition: none;
+}
+.segmented-track[data-segment-ready="true"] > .segment-indicator {
   transition: transform 240ms var(--ease-out), width 240ms var(--ease-out), opacity 150ms var(--ease-out);
 }
 .nav-links { --segment-bg: var(--surface-recessed); }
