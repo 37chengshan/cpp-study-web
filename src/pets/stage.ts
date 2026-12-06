@@ -1,8 +1,9 @@
 import { prefersReducedMotion, subscribeToMotionPreference } from '../utils/motion';
 import {
-  isLateNightHour, NIGHT_GREET_STORAGE_KEY, PET_NIGHT_TEXT, PET_REACTION_EVENT,
+  getPetPatQuip, isLateNightHour, NIGHT_GREET_STORAGE_KEY, PET_NIGHT_TEXT, PET_REACTION_EVENT,
   type PetReactionDetail, type PetReactionMood,
 } from '../utils/petCompanion';
+import { playSound } from '../utils/sound';
 import { TWEAKS_OPEN_EVENT, type PetBadgeId } from '../utils/tweaks';
 import {
   canPatrol, clamp, clampToLedge, findSweptLandingLedge, getVisibleRect, measureLedge,
@@ -30,9 +31,14 @@ const HOP_DURATION = 270;
 const DROP_SNAP_DISTANCE = 20;
 const DROP_SNAP_DURATION = 110;
 const ACTION_DURATION = 1100;
-const SHAKE_DURATION = 420;
+const JOY_DURATION = 1350;
+const STRETCH_DURATION = 1050;
+const DASH_DURATION = 420;
+const SHAKE_DURATION = 460;
+const CLICK_COMBO_WINDOW = 1600;
 const SLEEP_DELAY = 4500;
 const LOAF_DELAY = 7400;
+const STRETCH_INTERVAL = 11_500;
 const POSE_MS = 120;
 const FRAME_MS = 1000 / 60;
 
@@ -68,10 +74,18 @@ export function createPetStage(
   let tilt = 0;
   let dragSpeed = 0;
   let actionStart = -Infinity;
+  let joyStart = -Infinity;
+  let stretchStart = -Infinity;
+  let dashUntil = 0;
   let shakeStart = -Infinity;
   let restStart = win.performance.now();
+  let nextStretchAt = restStart + STRETCH_INTERVAL;
   let patrolStart = Infinity;
   let patrolUntil = 0;
+  let hovered = false;
+  let clickStreak = 0;
+  let lastClickAt = -Infinity;
+  let lastScrollY = win.scrollY;
   let frame: number | null = null;
   let timer: number | null = null;
   let bubbleTimer: number | null = null;
@@ -117,8 +131,10 @@ export function createPetStage(
     tilt = 0;
     setHost(ledge);
     restStart = now;
+    nextStretchAt = now + STRETCH_INTERVAL;
     patrolStart = canPatrol(ledge) ? now + 5500 : Infinity;
     patrolUntil = 0;
+    dashUntil = 0;
   }
 
   function landAtDock(now: number) {
@@ -172,6 +188,9 @@ export function createPetStage(
   function beginFall(now: number, vx = 0) {
     setHost(null);
     actionStart = -Infinity;
+    joyStart = -Infinity;
+    stretchStart = -Infinity;
+    dashUntil = 0;
     flight = { type: 'fall', vx, vy: 0.6 };
     if (reduced) settleFlight(now);
   }
@@ -221,7 +240,21 @@ export function createPetStage(
   }
 
   function onScroll() {
-    if (host?.kind === 'doc') followHost();
+    const nextScrollY = win.scrollY;
+    const deltaY = nextScrollY - lastScrollY;
+    lastScrollY = nextScrollY;
+    if (host?.kind === 'doc') {
+      if (!reduced && !drag && !flight && Math.abs(deltaY) >= 44 && !actionActive(win.performance.now()) && !joyActive(win.performance.now())) {
+        const now = win.performance.now();
+        dashUntil = now + DASH_DURATION;
+        restStart = now;
+        bearing = deltaY > 0 ? 1 : -1;
+        followHost();
+        wake();
+        return;
+      }
+      followHost();
+    }
   }
 
   function onDrawerChange(event: Event) {
@@ -321,29 +354,58 @@ export function createPetStage(
     return now - actionStart < ACTION_DURATION;
   }
 
+  function joyActive(now: number) {
+    return now - joyStart < JOY_DURATION;
+  }
+
+  function stretchActive(now: number) {
+    return now - stretchStart < STRETCH_DURATION;
+  }
+
+  function dashActive(now: number) {
+    return now < dashUntil;
+  }
+
   function shakeActive(now: number) {
     return now - shakeStart < SHAKE_DURATION;
   }
 
   function render(now: number) {
-    const acting = !drag && actionActive(now);
-    const shaking = !drag && !acting && shakeActive(now);
-    const walking = !reduced && !drag && !acting && !shaking && host && canPatrol(host) && now < patrolUntil;
-    const loafing = kind === 'cat' && host && !acting && !shaking && !walking && now - restStart >= LOAF_DELAY;
-    const sleeping = lateNight && Boolean(host) && !drag && !acting && !shaking && !walking && now - restStart >= SLEEP_DELAY;
+    const joyful = !drag && joyActive(now);
+    const acting = !drag && !joyful && actionActive(now);
+    const shaking = !drag && !joyful && !acting && shakeActive(now);
+    const dashing = !reduced && !drag && !joyful && !acting && !shaking && Boolean(host) && dashActive(now);
+    const walking = !reduced && !drag && !joyful && !acting && !shaking && !dashing && host && canPatrol(host) && now < patrolUntil;
+    const stretching = !reduced && !drag && !joyful && !acting && !shaking && !dashing && !walking && Boolean(host) && stretchActive(now);
+    const loafing = kind === 'cat' && host && !joyful && !acting && !shaking && !dashing && !walking && !stretching && now - restStart >= LOAF_DELAY;
+    const sleeping = lateNight && Boolean(host) && !drag && !joyful && !acting && !shaking && !dashing && !walking && !stretching && now - restStart >= SLEEP_DELAY;
+    const peeking = !drag && !joyful && !acting && !shaking && !dashing && !walking && !stretching && !sleeping && !loafing && hovered;
     const sleepCap = lateNight && badge !== 'vptr';
     let pose: SpritePose['pose'] = 'idle';
     if (drag?.moved) pose = 'drag';
+    else if (joyful) pose = 'joy';
     else if (acting) pose = 'action';
+    else if (shaking) pose = 'bonk';
+    else if (dashing) pose = 'dash';
     else if (walking) pose = 'walk';
+    else if (stretching) pose = 'stretch';
     else if (loafing) pose = 'loaf';
+    else if (peeking) pose = 'peek';
 
-    const hop = acting && host && !reduced ? 4 * Math.abs(Math.sin((now - actionStart) * Math.PI / 350)) : 0;
-    const shakeTilt = shaking && !reduced ? Math.sin(((now - shakeStart) / SHAKE_DURATION) * Math.PI * 4) * 7 : 0;
-    const displayTilt = drag?.moved ? tilt : shakeTilt;
+    const hop = joyful && host && !reduced
+      ? 9 * Math.abs(Math.sin((now - joyStart) * Math.PI / 320))
+      : acting && host && !reduced
+        ? 4.5 * Math.abs(Math.sin((now - actionStart) * Math.PI / 350))
+        : 0;
+    const joyTilt = joyful && !reduced ? Math.sin(((now - joyStart) / JOY_DURATION) * Math.PI * 4) * 5.5 : 0;
+    const dashTilt = dashing && !reduced ? bearing * 4.5 : 0;
+    const shakeTilt = shaking && !reduced ? Math.sin(((now - shakeStart) / SHAKE_DURATION) * Math.PI * 4) * 7.5 : 0;
+    const displayTilt = drag?.moved ? tilt : joyful ? joyTilt : shaking ? shakeTilt : dashTilt;
     entity.style.transform = `translate3d(${Math.round(point.x)}px, ${Math.round(point.y - hop)}px, 0) rotate(${displayTilt.toFixed(2).replace(/\.?0+$/, '')}deg)`;
+    entity.dataset.petPose = pose;
     if (bubbleEl && !bubbleEl.hidden) updateBubbleAlign();
-    const tick = reduced ? 0 : Math.floor((acting ? now - actionStart : now) / POSE_MS);
+    const animOrigin = joyful ? joyStart : acting ? actionStart : stretching ? stretchStart : now;
+    const tick = reduced ? 0 : Math.floor((joyful || acting || stretching ? now - animOrigin : now) / POSE_MS);
     const noShadow = Boolean(drag?.moved || flight);
     const key = `${kind}:${pose}:${bearing}:${noShadow}:${badge}:${sleepCap}:${sleeping}:${pose === 'loaf' && !sleeping ? 0 : tick}`;
     if (ctx && spriteKey !== key) {
@@ -368,13 +430,14 @@ export function createPetStage(
   function schedule(now: number) {
     if (doc.hidden || frame !== null || timer !== null) return;
     if (reduced) {
-      if (actionActive(now)) timer = win.setTimeout(tick, actionStart + ACTION_DURATION - now);
+      if (joyActive(now)) timer = win.setTimeout(tick, joyStart + JOY_DURATION - now);
+      else if (actionActive(now)) timer = win.setTimeout(tick, actionStart + ACTION_DURATION - now);
       else if (shakeActive(now)) timer = win.setTimeout(tick, shakeStart + SHAKE_DURATION - now);
       else if (lateNight && host && now - restStart < SLEEP_DELAY) timer = win.setTimeout(tick, restStart + SLEEP_DELAY - now);
       else if (kind === 'cat' && host && now - restStart < LOAF_DELAY) timer = win.setTimeout(tick, restStart + LOAF_DELAY - now);
       return;
     }
-    if (flight || (!drag && (actionActive(now) || shakeActive(now) || now < patrolUntil))) {
+    if (flight || (!drag && (joyActive(now) || actionActive(now) || shakeActive(now) || stretchActive(now) || dashActive(now) || now < patrolUntil))) {
       frame = win.requestAnimationFrame(update);
     } else {
       lastFrame = 0;
@@ -392,14 +455,18 @@ export function createPetStage(
     const dt = lastFrame ? clamp((now - lastFrame) / FRAME_MS, 0, 2.2) : 1;
     lastFrame = now;
     if (flight) stepFlight(now, dt);
-    else if (!reduced && !drag && !actionActive(now) && host && canPatrol(host)) {
-      if (now >= patrolStart) {
-        patrolUntil = now + 1150;
+    else if (!reduced && !drag && !joyActive(now) && !actionActive(now) && !shakeActive(now) && host) {
+      if (canPatrol(host) && now >= patrolStart) {
+        patrolUntil = now + 1350;
         patrolStart = now + 9800;
         restStart = now;
+        nextStretchAt = now + STRETCH_INTERVAL;
+      } else if (!lateNight && now >= nextStretchAt && now >= patrolUntil && (kind !== 'cat' || now - restStart < LOAF_DELAY)) {
+        stretchStart = now;
+        nextStretchAt = now + STRETCH_INTERVAL + 5000;
       }
-      if (now < patrolUntil) {
-        const step = stepPatrol(point.x, bearing, 0.42 * dt, host);
+      if (canPatrol(host) && now < patrolUntil) {
+        const step = stepPatrol(point.x, bearing, 0.44 * dt, host);
         point.x = step.x;
         bearing = step.dir;
       }
@@ -426,10 +493,28 @@ export function createPetStage(
 
   function startAction(fromClick = false) {
     if (drag) return;
+    const now = win.performance.now();
     shakeStart = -Infinity;
-    actionStart = restStart = win.performance.now();
-    if (fromClick && lateNight && (!bubbleEl || bubbleEl.hidden || bubbleEl.dataset.mood === 'night')) {
-      showBubble(PET_NIGHT_TEXT, 'night', 2800);
+    stretchStart = -Infinity;
+    dashUntil = 0;
+    restStart = now;
+    nextStretchAt = now + STRETCH_INTERVAL;
+    if (fromClick) {
+      clickStreak = now - lastClickAt <= CLICK_COMBO_WINDOW ? clickStreak + 1 : 1;
+      lastClickAt = now;
+    }
+    if (fromClick && clickStreak >= 2) {
+      actionStart = -Infinity;
+      joyStart = now;
+      playSound('correct');
+      showBubble(getPetPatQuip(kind, clickStreak), 'pet', 1950);
+    } else {
+      joyStart = -Infinity;
+      actionStart = now;
+      if (fromClick) playSound('check');
+      if (fromClick && lateNight && (!bubbleEl || bubbleEl.hidden || bubbleEl.dataset.mood === 'night')) {
+        showBubble(PET_NIGHT_TEXT, 'night', 2800);
+      }
     }
     wake();
   }
@@ -438,16 +523,28 @@ export function createPetStage(
     const detail = (event as CustomEvent<PetReactionDetail>).detail;
     if (!detail) return;
     const now = win.performance.now();
-    if (detail.mood === 'cheer') {
+    if (detail.mood === 'cheer' || detail.mood === 'pet') {
       if (!drag) {
         shakeStart = -Infinity;
-        actionStart = restStart = now;
+        stretchStart = -Infinity;
+        dashUntil = 0;
+        restStart = now;
+        if (detail.mood === 'pet' || (detail.combo && detail.combo >= 2) || detail.text.includes('徽章')) {
+          actionStart = -Infinity;
+          joyStart = now;
+        } else {
+          joyStart = -Infinity;
+          actionStart = now;
+        }
         wake();
       }
-      showBubble(detail.text, 'cheer', detail.durationMs ?? 1750);
+      showBubble(detail.text, detail.mood, detail.durationMs ?? 1750);
     } else if (detail.mood === 'mistake') {
       if (!drag) {
         actionStart = -Infinity;
+        joyStart = -Infinity;
+        stretchStart = -Infinity;
+        dashUntil = 0;
         shakeStart = restStart = now;
         wake();
       }
@@ -455,6 +552,21 @@ export function createPetStage(
     } else if (detail.mood === 'night') {
       showBubble(detail.text, 'night', detail.durationMs ?? 2800);
     }
+  }
+
+  function onPointerEnter(event: PointerEvent) {
+    if (event.pointerType && event.pointerType !== 'mouse' && event.pointerType !== 'pen') return;
+    hovered = true;
+    if (!drag && !flight) {
+      bearing = event.clientX < point.x ? -1 : 1;
+      render(win.performance.now());
+    }
+  }
+
+  function onPointerLeave() {
+    if (!hovered) return;
+    hovered = false;
+    render(win.performance.now());
   }
 
   function onPointerDown(event: PointerEvent) {
@@ -534,6 +646,8 @@ export function createPetStage(
   });
   themeObserver.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-accent', 'data-motion'] });
   entity.addEventListener('pointerdown', onPointerDown);
+  entity.addEventListener('pointerenter', onPointerEnter);
+  entity.addEventListener('pointerleave', onPointerLeave);
   entity.addEventListener('lostpointercapture', finishPointer);
   entity.addEventListener('click', onClick);
   win.addEventListener('pointermove', onPointerMove, true);
@@ -594,6 +708,8 @@ export function createPetStage(
       hostResize?.disconnect();
       routeObserver?.disconnect();
       entity.removeEventListener('pointerdown', onPointerDown);
+      entity.removeEventListener('pointerenter', onPointerEnter);
+      entity.removeEventListener('pointerleave', onPointerLeave);
       entity.removeEventListener('lostpointercapture', finishPointer);
       entity.removeEventListener('click', onClick);
       win.removeEventListener('pointermove', onPointerMove, true);

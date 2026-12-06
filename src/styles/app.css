@@ -48,22 +48,34 @@
 
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion="reduced"]) .route-stage[data-nav-dir="forward"] {
-    animation: route-slide-in-right 170ms var(--ease-out);
+    animation: route-slide-in-right 210ms var(--ease-out);
   }
 
   :root:not([data-motion="reduced"]) .route-stage[data-nav-dir="backward"] {
-    animation: route-slide-in-left 170ms var(--ease-out);
+    animation: route-slide-in-left 210ms var(--ease-out);
   }
 }
 
 @keyframes route-slide-in-right {
-  from { transform: translate3d(14px, 0, 0); }
-  to { transform: none; }
+  from {
+    opacity: 0.01;
+    transform: translate3d(18px, 0, 0) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 @keyframes route-slide-in-left {
-  from { transform: translate3d(-14px, 0, 0); }
-  to { transform: none; }
+  from {
+    opacity: 0.01;
+    transform: translate3d(-18px, 0, 0) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .topbar-inner {
@@ -3312,4 +3324,170 @@
     padding: 16px 12px 16px 10px;
     overscroll-behavior-x: contain;
   }
+}
+
+/* ===== Scroll-Driven Transitions, Parallax & Surface Spotlight Micro-Polish ===== */
+.topbar-scroll-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  pointer-events: none;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 72%, transparent) 0%,
+    var(--accent) 68%,
+    var(--accent-soft) 100%
+  );
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    @keyframes topbar-scroll-grow {
+      from { transform: scaleX(0); }
+      to { transform: scaleX(1); }
+    }
+
+    :root:not([data-motion="reduced"]) .app-shell:not([data-has-reading-bar="true"]) .topbar-scroll-rail {
+      opacity: 0.92;
+      animation: topbar-scroll-grow auto linear;
+      animation-timeline: scroll(root block);
+    }
+  }
+
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    @keyframes hero-stage-depth-exit {
+      from {
+        transform: translate3d(0, 0, 0) scale(1);
+        opacity: 1;
+      }
+      to {
+        transform: translate3d(0, 32px, 0) scale(0.972);
+        opacity: 0.36;
+      }
+    }
+
+    @keyframes hero-foot-depth-exit {
+      from {
+        transform: translate3d(0, 0, 0);
+        opacity: 1;
+      }
+      to {
+        transform: translate3d(0, -14px, 0);
+        opacity: 0.48;
+      }
+    }
+
+    @keyframes editorial-scroll-rise {
+      from {
+        opacity: 0.28;
+        transform: translate3d(0, 24px, 0) scale(0.988);
+      }
+      to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+      }
+    }
+
+    @keyframes editorial-idx-parallax {
+      from {
+        opacity: 0.22;
+        transform: translate3d(0, 22px, 0);
+      }
+      to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+      }
+    }
+
+    @keyframes editorial-block-emerge {
+      from {
+        opacity: 0.38;
+        transform: translate3d(0, 18px, 0) scale(0.99);
+      }
+      to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+      }
+    }
+
+    :root:not([data-motion="reduced"]) .editorial-hero {
+      view-timeline: --hero-parallax block;
+    }
+
+    :root:not([data-motion="reduced"]) .editorial-hero .hero-particle-stage {
+      transform-origin: center top;
+      animation: hero-stage-depth-exit auto linear forwards;
+      animation-timeline: --hero-parallax;
+      animation-range: exit 0% exit 92%;
+    }
+
+    :root:not([data-motion="reduced"]) .editorial-hero .editorial-hero-foot {
+      animation: hero-foot-depth-exit auto linear forwards;
+      animation-timeline: --hero-parallax;
+      animation-range: exit 0% exit 86%;
+    }
+
+    :root:not([data-motion="reduced"]) .editorial-section > .editorial-sec-head {
+      animation: editorial-scroll-rise auto linear backwards;
+      animation-timeline: view(block);
+      animation-range: entry 0% cover 30%;
+    }
+
+    :root:not([data-motion="reduced"]) .editorial-section > .editorial-sec-head .editorial-idx {
+      animation: editorial-idx-parallax auto linear backwards;
+      animation-timeline: view(block);
+      animation-range: entry 0% cover 36%;
+    }
+
+    :root:not([data-motion="reduced"]) :is(.editorial-finale, .study-article .trap-box, .study-article .flow-box, .study-article .code-card) {
+      animation: editorial-block-emerge auto linear backwards;
+      animation-timeline: view(block);
+      animation-range: entry 0% cover 24%;
+    }
+  }
+
+  /* Tactile micro-press feedback on interactive controls */
+  :root:not([data-motion="reduced"]) :is(.btn-primary, .btn-secondary, .btn-ghost, .icon-pill-btn, .editorial-lab-pill, .roadmap-tile, .tweaks-trigger):active {
+    transform: scale(0.972);
+    transition-duration: 110ms;
+  }
+}
+
+/* Pointer-driven subtle paper spotlight sheen on desktop cards */
+.roadmap-tile,
+.metric-item,
+.quiz-card {
+  position: relative;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) :is(.chapter-card, .roadmap-tile, .metric-item, .quiz-card)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: var(--glow-o, 0);
+    transition: opacity 220ms var(--ease-out);
+    background: radial-gradient(
+      240px circle at var(--glow-x, -200px) var(--glow-y, -200px),
+      color-mix(in srgb, var(--accent) 8%, transparent) 0%,
+      transparent 72%
+    );
+  }
+
+  :root:not([data-motion="reduced"]) .roadmap-tile:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-soft);
+  }
+}
+
+:root[data-motion="reduced"] :is(.chapter-card, .roadmap-tile, .metric-item, .quiz-card)::after {
+  opacity: 0;
+  transition: none;
 }

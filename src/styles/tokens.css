@@ -78,6 +78,10 @@
   --pet-badge-gold-shade: #A8731E;
   --pet-badge-accent: var(--accent);
   --pet-zzz: var(--muted);
+  --pet-blush: #E8828A;
+  --pet-sparkle: #E8B74B;
+  --pet-dust: rgba(107, 104, 96, 0.42);
+  --pet-sweat: #5BA4E6;
 
   /* Semantic Feedback (Muted Warm Botanical & Ochre) */
   --success: #3D6B4F;
@@ -152,6 +156,10 @@
     --pet-cap-trim: #F2ECE0;
     --pet-badge-gold: #E8B75C;
     --pet-badge-gold-shade: #BA8932;
+    --pet-blush: #F0939B;
+    --pet-sparkle: #F5CD6B;
+    --pet-dust: rgba(165, 162, 151, 0.42);
+    --pet-sweat: #7BC2FF;
     --success: #73A887;
     --success-bg: rgba(115, 168, 135, 0.15);
     --danger: #E07A6A;
@@ -197,6 +205,10 @@
   --pet-cap-trim: #F2ECE0;
   --pet-badge-gold: #E8B75C;
   --pet-badge-gold-shade: #BA8932;
+  --pet-blush: #F0939B;
+  --pet-sparkle: #F5CD6B;
+  --pet-dust: rgba(165, 162, 151, 0.42);
+  --pet-sweat: #7BC2FF;
   --success: #73A887;
   --success-bg: rgba(115, 168, 135, 0.15);
   --danger: #E07A6A;

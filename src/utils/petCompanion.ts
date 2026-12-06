@@ -8,12 +8,13 @@ export const NIGHT_GREET_STORAGE_KEY = 'cpp-study-web:night-greeted';
 export const PET_MISTAKE_TEXT = 'nullptr?';
 export const PET_NIGHT_TEXT = 'sleep(8h); // 明天再战';
 
-export type PetReactionMood = 'cheer' | 'mistake' | 'night';
+export type PetReactionMood = 'cheer' | 'mistake' | 'night' | 'pet';
 
 export interface PetReactionDetail {
   mood: PetReactionMood;
   text: string;
   durationMs?: number;
+  combo?: number;
 }
 
 export interface PetBadgeMeta {
@@ -89,8 +90,21 @@ const PET_CHEER_TEXTS: Record<ActivePetKind, string> = {
   whale: '吃白饭 +1',
 };
 
+const PET_PAT_QUIPS: Record<ActivePetKind, readonly string[]> = {
+  crab: ['O(1) 摸头', 'std::move(❤️)', 'noexcept 贴贴', '// 无 UB！'],
+  cat: ['purr();', '++affinity;', 'RAII 抱抱', 'std::move(❤️)'],
+  dragon: ['fire_rate++', '0 leaks!', 'constexpr 开心', 'noexcept 贴贴'],
+  whale: ['deep_happy()', '吃白饭 +1', 'O(1) 摸头', 'RAII 抱抱'],
+};
+
 export function getPetCheerText(kind: ActivePetKind): string {
   return PET_CHEER_TEXTS[kind];
+}
+
+export function getPetPatQuip(kind: ActivePetKind, streak: number): string {
+  const pool = PET_PAT_QUIPS[kind];
+  const index = Math.max(0, streak - 2) % pool.length;
+  return pool[index];
 }
 
 export function emitPetReaction(detail: PetReactionDetail): void {

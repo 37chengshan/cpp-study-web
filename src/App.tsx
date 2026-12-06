@@ -361,7 +361,7 @@ function AppShell() {
 
   return (
     <NavDirectionProvider value={routeTransition.navigation}>
-      <div className="app-shell" ref={appShellRef}>
+      <div className="app-shell" ref={appShellRef} data-has-reading-bar={location.pathname.startsWith('/study') ? 'true' : undefined}>
         <TopNav
           theme={theme}
           closedBookMode={closedBookMode}

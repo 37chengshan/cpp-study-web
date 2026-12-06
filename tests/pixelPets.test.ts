@@ -419,4 +419,77 @@ describe('shared pixel pet stage', () => {
     expect(withVptr.fills).not.toContain(withVptr.palette.w);
     expect(withVptr.fills).toContain(withVptr.palette.g);
   });
+
+  it('renders rich 9-pose pixel animations (joy, bonk, dash, stretch, peek) with themed FX tokens across all pets', () => {
+    const drawPose = (kind: 'crab' | 'cat' | 'dragon' | 'whale', pose: 'joy' | 'bonk' | 'dash' | 'stretch' | 'peek' | 'action') => {
+      const fills: string[] = [];
+      const ctx = {
+        canvas: { width: 72, height: 57 },
+        imageSmoothingEnabled: true,
+        fillStyle: '',
+        clearRect: vi.fn(),
+        fillRect: vi.fn(() => { fills.push(String(ctx.fillStyle)); }),
+      } as unknown as CanvasRenderingContext2D;
+      const palette = readPetPalette(document, kind);
+      renderPetFrame(ctx, kind, palette, { pose, tick: 1, dir: 1 });
+      return { fills, palette };
+    };
+
+    for (const kind of ['crab', 'cat', 'dragon', 'whale'] as const) {
+      const joy = drawPose(kind, 'joy');
+      expect(joy.fills).toContain(joy.palette.b);
+      expect(joy.fills).toContain(joy.palette.k);
+
+      const bonk = drawPose(kind, 'bonk');
+      expect(bonk.fills).toContain(bonk.palette.S);
+
+      const dash = drawPose(kind, 'dash');
+      expect(dash.fills).toContain(dash.palette.d);
+
+      const peek = drawPose(kind, 'peek');
+      expect(peek.fills).toContain(peek.palette.k);
+
+      const stretch = drawPose(kind, 'stretch');
+      expect(stretch.fills.length).toBeGreaterThan(20);
+    }
+
+    const crabAction = drawPose('crab', 'action');
+    expect(crabAction.fills).toContain(crabAction.palette.B);
+  });
+
+  it('triggers peek on hover with zero rAF and upgrades rapid multi-tap petting to joy pose + C++ quip bubble', () => {
+    act(() => applyTweaks(DEFAULT_TWEAKS));
+    const raf = vi.spyOn(window, 'requestAnimationFrame');
+    render('home');
+    const pet = container.querySelector<HTMLElement>(entitySelector)!;
+    const bubble = pet.querySelector<HTMLElement>('.pet-bubble')!;
+
+    expect(raf).not.toHaveBeenCalled();
+
+    const enter = new MouseEvent('pointerenter', { bubbles: false, clientX: 500, clientY: 540 });
+    Object.defineProperty(enter, 'pointerType', { value: 'mouse' });
+    act(() => pet.dispatchEvent(enter));
+    expect(pet.dataset.petPose).toBe('peek');
+    expect(raf).not.toHaveBeenCalled();
+
+    act(() => pet.dispatchEvent(new MouseEvent('pointerleave', { bubbles: false })));
+    expect(pet.dataset.petPose).toBe('idle');
+    expect(raf).not.toHaveBeenCalled();
+
+    // First tap -> species action; second rapid tap -> joy + pet mood bubble
+    pointer(pet, 'pointerdown', 540, 545);
+    pointer(pet, 'pointerup', 540, 545);
+    expect(pet.dataset.petPose).toBe('action');
+
+    pointer(pet, 'pointerdown', 540, 545);
+    pointer(pet, 'pointerup', 540, 545);
+    expect(pet.dataset.petPose).toBe('joy');
+    expect(bubble.hidden).toBe(false);
+    expect(bubble.dataset.mood).toBe('pet');
+    expect(bubble.textContent?.length).toBeGreaterThan(0);
+
+    // Mistake reaction switches to bonk pose
+    act(() => emitPetReaction({ mood: 'mistake', text: PET_MISTAKE_TEXT, durationMs: 1200 }));
+    expect(pet.dataset.petPose).toBe('bonk');
+  });
 });

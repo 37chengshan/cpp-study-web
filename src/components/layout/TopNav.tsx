@@ -281,6 +281,7 @@ export function TopNav({
           </button>
         </div>
       </div>
+      <span className="topbar-scroll-rail" aria-hidden="true" />
     </header>
 
     <div

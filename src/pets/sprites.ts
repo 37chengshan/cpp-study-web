@@ -69,7 +69,15 @@ const FRAMES = {
       blink: expand(['s6.s'], 4, 3),
       happy: expand(['.o6.o.', 'o.o4.o.o'], 3, 2),
       wide: expand(['oo6.oo', 'oo6.oo'], 3, 2),
+      dizzy: expand(['o.o4.o.o', '.o6.o.'], 3, 2),
     },
+    stretchBody: expand(['.14s.', ...Array(5).fill('16#')], 0, 3),
+    blush: expand(['bb6.bb'], 3, 4),
+    bubbles: [
+      expand(['..A..', '.A.A.', '..A..'], 12, -4),
+      expand(['.B...', 'B.B.A', '.B.A.'], 11, -5),
+      expand(['A..B.', '..B.B', '.A.B.'], 10, -6),
+    ],
   },
   cat: {
     ears: {
@@ -107,7 +115,11 @@ const FRAMES = {
       blink: expand(['s6.s'], 4, 4),
       happy: expand(['.o6.o.', 'o.o4.o.o'], 3, 3),
       wide: expand(['oo6.oo', 'oo6.oo'], 3, 3),
+      dizzy: expand(['o.o4.o.o', '.o6.o.'], 3, 3),
     },
+    stretchBody: expand(['..10#..', '.13#.', '15#', '15#', '15#'], 0, 3),
+    stretchLegs: expand(['##10.##', '##10.##'], 0, 8),
+    blush: expand(['bb6.bb'], 3, 5),
     symHeart: expand(['.r.r.', '5r', '.3r.', '..r..'], 5, -6),
   },
   dragon: {
@@ -146,7 +158,9 @@ const FRAMES = {
       happy: expand(['.o6.o.', 'o.o4.o.o'], 3, 3),
       squint: expand(['o6.o', '.o4.o.', 'o6.o'], 4, 3),
       wide: expand(['oo6.oo', 'oo6.oo'], 3, 3),
+      dizzy: expand(['o.o4.o.o', '.o6.o.'], 3, 3),
     },
+    blush: expand(['bb6.bb'], 3, 5),
     flame: [
       expand(['.f.', 'YVf', '.f.'], 14, 3),
       expand(['..fF.', '.YVfF', 'VYYfF', '.fF..'], 14, 2),
@@ -175,7 +189,9 @@ const FRAMES = {
       blink: expand(['s6.s'], 4, 4),
       happy: expand(['.o6.o.', 'o.o4.o.o'], 3, 3),
       wide: expand(['oo6.oo', 'oo6.oo'], 3, 3),
+      dizzy: expand(['o.o4.o.o', '.o6.o.'], 3, 3),
     },
+    blush: expand(['bb6.bb'], 3, 5),
     spout: [
       expand(['.B..B.', '..AA..', '..BA..', '..AA..'], 5, -3),
       expand(['.B4.B.', 'B.A..A.B', '..AB.BA.', '3.AA3.', '3.BA3.', '3.AA3.'], 4, -5),
@@ -206,6 +222,24 @@ const ZZZ_FRAMES = [
   expand(['4z', '..z.', '.z..', '4z'], 14, -6, true),
 ];
 
+const JOY_FX_FRAMES = [
+  expand(['.k9.r.r.', 'k.k7.3r', '.k9..r..'], 1, -6, true),
+  expand(['r.r7..k.', '3r7.k.k', '.r9..k.'], 2, -7, true),
+  expand(['..k4.r.r..k.', '.k.k3.3r.k.k', '..k5.r3.k.'], 1, -6, true),
+];
+
+const SWEAT_FRAMES = [
+  expand(['.S', 'SS', 'SS'], 15, -1, true),
+  expand(['.S', 'SS', '.S'], 15, 1, true),
+];
+
+const DUST_FRAMES = [
+  expand(['.d.', 'dd.'], -3, 8),
+  expand(['d..', '.dd'], -4, 7),
+];
+
+const PEEK_SPARK = expand(['.k.', 'k.k', '.k.'], 14, -4, true);
+
 const BADGE_LAYERS: Record<Exclude<PetBadgeId, 'none'>, Layer> = {
   pointer: expand(['a.a.aa.', '.a..a.a', 'a.a.aa.', '4.a..', '4.a..'], -3, -5, true),
   vptr: expand(['g..gg..g', 'g.gGGg.g', '8g', '8G'], 4, -4, true),
@@ -230,6 +264,10 @@ const SHARED = {
   G: ['badge-gold-shade', 'darkgoldenrod'],
   a: ['badge-accent', 'coral'],
   z: ['zzz', 'slategray'],
+  b: ['blush', 'lightcoral'],
+  k: ['sparkle', 'gold'],
+  d: ['dust', 'silver'],
+  S: ['sweat', 'deepskyblue'],
 } satisfies ColorTokens;
 
 const PALETTE_TOKENS = {
@@ -260,7 +298,7 @@ export function readPetPalette(doc: Document, kind: ActivePetKind): Palette {
 }
 
 export interface SpritePose {
-  pose: 'idle' | 'drag' | 'action' | 'walk' | 'loaf';
+  pose: 'idle' | 'drag' | 'action' | 'walk' | 'loaf' | 'stretch' | 'joy' | 'peek' | 'bonk' | 'dash';
   tick: number;
   dir: -1 | 1;
   blink?: boolean;
@@ -277,22 +315,75 @@ type Layers = Array<Layer | null>;
 function getSpriteFrame(kind: ActivePetKind, state: SpritePose): { layers: Layers; mirrorX?: boolean; lift?: number } {
   const { pose, tick, dir, blink, breath, earTwitch, noShadow, badge = 'none', sleepCap = false, sleeping = false } = state;
   const alternating = tick % 2 === 0;
-  const shadow = noShadow ? null : pose === 'loaf' ? FRAMES.shadowWide : FRAMES.shadow;
+  const stride = tick % 4;
+  const shadow = noShadow ? null : pose === 'loaf' || pose === 'stretch' ? FRAMES.shadowWide : FRAMES.shadow;
   const closedEyes = blink || sleeping;
+  const joyFx = JOY_FX_FRAMES[tick % JOY_FX_FRAMES.length];
+  const sweatFx = SWEAT_FRAMES[tick % SWEAT_FRAMES.length];
+  const dustFx = DUST_FRAMES[tick % DUST_FRAMES.length];
 
   let base: { layers: Layers; mirrorX?: boolean; lift?: number };
   switch (kind) {
     case 'crab': {
-      const { body, legs, clawL, clawR, eyes } = FRAMES.crab;
+      const { body, legs, clawL, clawR, eyes, stretchBody, blush, bubbles } = FRAMES.crab;
       switch (pose) {
         case 'drag':
           base = { layers: [shadow, alternating ? legs.dangleB : legs.dangleA, alternating ? body.turnR : body.turnL, eyes.wide, clawL.up, clawR.up] };
           break;
         case 'action':
-          base = { layers: [shadow, alternating ? legs.stand : legs.crouch, alternating ? body.stand : body.squash, eyes.happy, clawL.up, clawR.up] };
+          base = {
+            lift: stride === 1 || stride === 3 ? 1 : 0,
+            layers: [
+              shadow,
+              alternating ? legs.stand : legs.crouch,
+              alternating ? body.stand : body.squash,
+              eyes.happy,
+              stride % 2 === 0 ? clawL.up : clawL.open,
+              stride % 2 === 0 ? clawR.open : clawR.up,
+              bubbles[tick % bubbles.length],
+            ],
+          };
+          break;
+        case 'joy':
+          base = {
+            lift: alternating ? 2 : 0,
+            layers: [shadow, alternating ? legs.dangleA : legs.stand, alternating ? body.stand : body.squash, blush, eyes.happy, clawL.up, clawR.up, joyFx],
+          };
+          break;
+        case 'stretch':
+          base = {
+            layers: [shadow, legs.crouch, stretchBody, closedEyes ? eyes.blink : eyes.happy, clawL.open, clawR.open],
+          };
+          break;
+        case 'peek':
+          base = {
+            layers: [shadow, legs.stand, dir === -1 ? body.turnL : body.turnR, eyes.wide, dir === -1 ? clawL.up : clawL.stub, dir === -1 ? clawR.stub : clawR.up, PEEK_SPARK],
+          };
+          break;
+        case 'bonk':
+          base = {
+            layers: [shadow, legs.crouch, body.squash, eyes.dizzy, clawL.open, clawR.open, sweatFx],
+          };
+          break;
+        case 'dash':
+          base = {
+            mirrorX: dir === -1,
+            lift: alternating ? 1 : 0,
+            layers: [shadow, dustFx, alternating ? legs.walkB : legs.walkA, body.turnR, eyes.wide, clawL.open, clawR.up],
+          };
           break;
         case 'walk':
-          base = { layers: [shadow, alternating ? legs.walkB : legs.walkA, dir === -1 ? body.turnL : body.turnR, eyes.open, clawL.stub, clawR.stub] };
+          base = {
+            lift: stride === 1 ? 1 : 0,
+            layers: [
+              shadow,
+              stride < 2 ? legs.walkA : legs.walkB,
+              dir === -1 ? body.turnL : body.turnR,
+              eyes.open,
+              stride === 2 ? clawL.open : clawL.stub,
+              stride === 0 ? clawR.open : clawR.stub,
+            ],
+          };
           break;
         default:
           base = { layers: [shadow, breath ? legs.crouch : legs.stand, body.stand, closedEyes ? eyes.blink : eyes.open, clawL.stub, clawR.stub] };
@@ -301,17 +392,51 @@ function getSpriteFrame(kind: ActivePetKind, state: SpritePose): { layers: Layer
       break;
     }
     case 'cat': {
-      const { body, legs, ears, tail, eyes, paws, symHeart } = FRAMES.cat;
+      const { body, legs, ears, tail, eyes, paws, symHeart, stretchBody, stretchLegs, blush } = FRAMES.cat;
       const idleTail = tick % 4 < 2 ? tail.up : tail.sway;
       switch (pose) {
         case 'drag':
           base = { layers: [shadow, tail.puff, alternating ? legs.dangleB : legs.dangleA, body.stand, ears.airplane, eyes.wide] };
           break;
         case 'action':
-          base = { layers: [shadow, tail.puff, legs.stand, alternating ? body.stand : body.squash, ears.nod, eyes.happy, paws.cheer, symHeart] };
+          base = {
+            lift: alternating ? 1 : 0,
+            layers: [shadow, tail.puff, legs.stand, alternating ? body.stand : body.squash, ears.nod, blush, eyes.happy, alternating ? paws.cheer : paws.up, symHeart],
+          };
+          break;
+        case 'joy':
+          base = {
+            lift: alternating ? 2 : 0,
+            layers: [shadow, tail.puff, alternating ? legs.dangleA : legs.stand, alternating ? body.stand : body.squash, ears.stand, blush, eyes.happy, alternating ? paws.up : paws.cheer, joyFx],
+          };
+          break;
+        case 'stretch':
+          base = {
+            layers: [shadow, tail.puff, stretchLegs, stretchBody, ears.nod, eyes.happy],
+          };
+          break;
+        case 'peek':
+          base = {
+            layers: [shadow, tail.up, legs.stand, dir === -1 ? body.turnL : body.turnR, ears.twitch, eyes.wide, PEEK_SPARK],
+          };
+          break;
+        case 'bonk':
+          base = {
+            layers: [shadow, tail.puff, legs.crouch, body.squash, ears.airplane, eyes.dizzy, sweatFx],
+          };
+          break;
+        case 'dash':
+          base = {
+            mirrorX: dir === -1,
+            lift: alternating ? 1 : 0,
+            layers: [shadow, dustFx, tail.puff, alternating ? legs.walkB : legs.walkA, body.turnR, ears.airplane, eyes.wide, paws.cheer],
+          };
           break;
         case 'walk':
-          base = { layers: [shadow, idleTail, alternating ? legs.walkB : legs.walkA, dir === -1 ? body.turnL : body.turnR, ears.stand, eyes.open] };
+          base = {
+            lift: stride === 1 ? 1 : 0,
+            layers: [shadow, idleTail, stride < 2 ? legs.walkA : legs.walkB, dir === -1 ? body.turnL : body.turnR, ears.stand, eyes.open],
+          };
           break;
         case 'loaf':
           base = { layers: [shadow, ...CAT_LOAF] };
@@ -323,7 +448,7 @@ function getSpriteFrame(kind: ActivePetKind, state: SpritePose): { layers: Layer
       break;
     }
     case 'dragon': {
-      const { body, legs, ears, tail, eyes, paws, flame } = FRAMES.dragon;
+      const { body, legs, ears, tail, eyes, paws, flame, blush } = FRAMES.dragon;
       const mirrorX = dir === -1;
       const idleTail = tick % 4 < 2 ? tail.up : tail.sway;
       switch (pose) {
@@ -331,10 +456,50 @@ function getSpriteFrame(kind: ActivePetKind, state: SpritePose): { layers: Layer
           base = { mirrorX, layers: [shadow, tail.puff, alternating ? legs.dangleB : legs.dangleA, body.stand, ears.airplane, eyes.wide, paws.up] };
           break;
         case 'action':
-          base = { mirrorX, layers: [shadow, tail.puff, legs.stand, body.turnR, ears.stand, tick % 3 === 2 ? eyes.squint : eyes.happy, alternating ? paws.cheer : paws.up, flame[tick % flame.length]] };
+          base = {
+            mirrorX,
+            lift: alternating ? 1 : 0,
+            layers: [shadow, tail.puff, legs.stand, body.turnR, ears.stand, tick % 3 === 2 ? eyes.squint : eyes.happy, alternating ? paws.cheer : paws.up, flame[tick % flame.length]],
+          };
+          break;
+        case 'joy':
+          base = {
+            mirrorX,
+            lift: alternating ? 2 : 1,
+            layers: [shadow, tail.puff, alternating ? legs.dangleA : legs.stand, body.stand, ears.stand, blush, eyes.happy, alternating ? paws.up : paws.cheer, flame[0], joyFx],
+          };
+          break;
+        case 'stretch':
+          base = {
+            mirrorX,
+            layers: [shadow, tail.puff, legs.crouch, body.squash, ears.nod, eyes.happy, paws.up],
+          };
+          break;
+        case 'peek':
+          base = {
+            mirrorX,
+            layers: [shadow, tail.up, legs.stand, body.turnR, ears.stand, eyes.wide, paws.cheer, PEEK_SPARK],
+          };
+          break;
+        case 'bonk':
+          base = {
+            mirrorX,
+            layers: [shadow, tail.puff, legs.crouch, body.squash, ears.airplane, eyes.dizzy, paws.none, sweatFx],
+          };
+          break;
+        case 'dash':
+          base = {
+            mirrorX,
+            lift: alternating ? 2 : 1,
+            layers: [shadow, dustFx, tail.puff, alternating ? legs.walkB : legs.walkA, body.turnR, ears.airplane, eyes.wide, alternating ? paws.up : paws.cheer],
+          };
           break;
         case 'walk':
-          base = { mirrorX, layers: [shadow, idleTail, alternating ? legs.walkB : legs.walkA, body.turnR, ears.stand, eyes.open, alternating ? paws.none : paws.cheer] };
+          base = {
+            mirrorX,
+            lift: stride === 1 ? 1 : 0,
+            layers: [shadow, idleTail, stride < 2 ? legs.walkA : legs.walkB, body.turnR, ears.stand, eyes.open, alternating ? paws.none : paws.cheer],
+          };
           break;
         default:
           base = { mirrorX, layers: [shadow, idleTail, legs.stand, body.stand, ears.stand, closedEyes ? eyes.blink : eyes.open, paws.none] };
@@ -343,7 +508,7 @@ function getSpriteFrame(kind: ActivePetKind, state: SpritePose): { layers: Layer
       break;
     }
     case 'whale': {
-      const { body, tail, eyes, paws, spout } = FRAMES.whale;
+      const { body, tail, eyes, paws, spout, blush } = FRAMES.whale;
       const mirrorX = dir === -1;
       const idleTail = tick % 4 < 2 ? tail.up : tail.sway;
       switch (pose) {
@@ -351,10 +516,51 @@ function getSpriteFrame(kind: ActivePetKind, state: SpritePose): { layers: Layer
           base = { mirrorX, layers: [shadow, tail.puff, body.stand, eyes.wide, ...paws.flap] };
           break;
         case 'action':
-          base = { mirrorX, layers: [shadow, tail.puff, alternating ? body.stand : body.squash, eyes.happy, ...paws.cheer, spout[tick % spout.length]] };
+          base = {
+            mirrorX,
+            lift: alternating ? 1 : 0,
+            layers: [shadow, tail.puff, alternating ? body.stand : body.squash, eyes.happy, ...paws.cheer, spout[tick % spout.length]],
+          };
+          break;
+        case 'joy':
+          base = {
+            mirrorX,
+            lift: alternating ? 2 : 0,
+            layers: [shadow, tail.puff, alternating ? body.stand : body.squash, blush, eyes.happy, ...paws.cheer, spout[tick % spout.length], joyFx],
+          };
+          break;
+        case 'stretch':
+          base = {
+            mirrorX,
+            layers: [shadow, tail.puff, body.squash, eyes.happy, ...paws.flap],
+          };
+          break;
+        case 'peek':
+          base = {
+            mirrorX,
+            lift: 1,
+            layers: [shadow, tail.up, body.turnR, eyes.wide, ...paws.cheer, PEEK_SPARK],
+          };
+          break;
+        case 'bonk':
+          base = {
+            mirrorX,
+            layers: [shadow, tail.sway, body.squash, eyes.dizzy, ...paws.none, sweatFx],
+          };
+          break;
+        case 'dash':
+          base = {
+            mirrorX,
+            lift: alternating ? 2 : 1,
+            layers: [shadow, dustFx, tail.puff, body.turnR, eyes.wide, ...paws.flap],
+          };
           break;
         case 'walk':
-          base = { mirrorX, lift: alternating ? 1 : 0, layers: [shadow, idleTail, body.turnR, eyes.open, ...(alternating ? paws.none : paws.flap)] };
+          base = {
+            mirrorX,
+            lift: stride === 1 || stride === 2 ? 1 : 0,
+            layers: [shadow, idleTail, body.turnR, eyes.open, ...(alternating ? paws.none : paws.flap)],
+          };
           break;
         default:
           base = { mirrorX, layers: [shadow, idleTail, body.stand, closedEyes ? eyes.blink : eyes.open, ...paws.none] };
