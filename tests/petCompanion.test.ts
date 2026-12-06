@@ -9,6 +9,7 @@ import {
   getPetCheerText, getUnlockedPetBadges, isLateNightHour, PET_MISTAKE_TEXT,
   PET_REACTION_EVENT, resolveEffectivePetBadge, type PetReactionDetail,
 } from '../src/utils/petCompanion';
+import * as soundModule from '../src/utils/sound';
 import { resetSoundEngineForTest } from '../src/utils/sound';
 import { applyTweaks, DEFAULT_TWEAKS, TWEAKS_STORAGE_KEY } from '../src/utils/tweaks';
 
@@ -201,5 +202,29 @@ describe('StudyStoreProvider companion reactions', () => {
     });
     expect(reactions.at(-1)).toEqual({ mood: 'cheer', text: '吃白饭 +1' });
     expect(localStorage.getItem('cpp-study-web:pending-mistake-redo')).toBeNull();
+  });
+
+  it('steps correct answer cues through three ascending tiers, holds Tier 3 on continued streak, and resets on error', () => {
+    const playSpy = vi.spyOn(soundModule, 'playSound');
+    mountStore();
+    const qs = CHOICE_QUESTIONS.slice(0, 7);
+
+    act(() => store.recordChoiceAnswer(qs[0], qs[0].answerIndex));
+    act(() => store.recordChoiceAnswer(qs[1], qs[1].answerIndex));
+    act(() => store.recordChoiceAnswer(qs[2], qs[2].answerIndex));
+    act(() => store.recordChoiceAnswer(qs[3], qs[3].answerIndex));
+    act(() => store.recordChoiceAnswer(qs[4], qs[4].answerIndex));
+    act(() => store.recordChoiceAnswer(qs[5], (qs[5].answerIndex + 1) % 4));
+    act(() => store.recordChoiceAnswer(qs[6], qs[6].answerIndex));
+
+    expect(playSpy.mock.calls).toEqual([
+      ['correct', { stepIndex: 0 }],
+      ['correct', { stepIndex: 1 }],
+      ['streak'],
+      ['streak'],
+      ['streak'],
+      ['error'],
+      ['correct', { stepIndex: 0 }],
+    ]);
   });
 });

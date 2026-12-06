@@ -191,14 +191,6 @@ export function TweaksPanel({
             <button
               type="button"
               className="tweaks-seg-btn"
-              aria-pressed={tweaks.sound === 'off'}
-              onClick={() => updateTweaks({ sound: 'off' })}
-            >
-              关
-            </button>
-            <button
-              type="button"
-              className="tweaks-seg-btn"
               aria-pressed={tweaks.sound === 'on'}
               onClick={() => {
                 updateTweaks({ sound: 'on' });
@@ -206,6 +198,14 @@ export function TweaksPanel({
               }}
             >
               开
+            </button>
+            <button
+              type="button"
+              className="tweaks-seg-btn"
+              aria-pressed={tweaks.sound === 'off'}
+              onClick={() => updateTweaks({ sound: 'off' })}
+            >
+              关
             </button>
           </div>
         </div>

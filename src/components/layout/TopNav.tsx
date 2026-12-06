@@ -36,7 +36,7 @@ interface TopNavProps {
 export function TopNav({
   theme,
   closedBookMode,
-  soundEnabled = false,
+  soundEnabled = true,
   syncStatus,
   mistakeCount,
   onToggleTheme,
@@ -176,13 +176,13 @@ export function TopNav({
 
           <button
             type="button"
-            className={`icon-pill-btn icon-circle-btn ${soundEnabled ? 'is-active' : ''}`}
+            className={`icon-pill-btn icon-circle-btn ${!soundEnabled ? 'is-active' : ''}`}
             onClick={onToggleSound}
-            aria-pressed={soundEnabled}
-            aria-label={soundEnabled ? '关闭微音效（静音）' : '开启微音效'}
-            title={soundEnabled ? '点击静音微音效' : '点击开启清透微音效'}
+            aria-pressed={!soundEnabled}
+            aria-label={!soundEnabled ? '取消静音（开启微音效）' : '静音微音效'}
+            title={!soundEnabled ? '当前已静音，点击恢复微音效' : '点击静音微音效'}
           >
-            {soundEnabled ? <Bell size={15} /> : <BellOff size={15} />}
+            {!soundEnabled ? <BellOff size={15} /> : <Bell size={15} />}
           </button>
 
           <button

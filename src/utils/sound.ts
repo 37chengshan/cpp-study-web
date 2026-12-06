@@ -25,6 +25,33 @@ const COOLDOWN_MS: Record<SoundCue, number> = {
 
 const BOOT_STEP_FREQS = [440, 493.88, 554.37, 659.25] as const;
 
+interface ToneSpec {
+  freq: number;
+  endFreq?: number;
+  delay?: number;
+  duration: number;
+  gain: number;
+  type?: OscillatorType;
+  cutoff?: number;
+  overtoneGain?: number;
+}
+
+const CORRECT_TIERS: readonly (readonly ToneSpec[])[] = [
+  [
+    { freq: 523.25, duration: 0.12, gain: 0.066, overtoneGain: 0.16 },
+    { freq: 659.25, delay: 0.055, duration: 0.17, gain: 0.072, overtoneGain: 0.16 },
+  ],
+  [
+    { freq: 659.25, duration: 0.12, gain: 0.066, overtoneGain: 0.14 },
+    { freq: 783.99, delay: 0.055, duration: 0.18, gain: 0.074, overtoneGain: 0.14 },
+  ],
+  [
+    { freq: 659.25, duration: 0.11, gain: 0.062, overtoneGain: 0.14 },
+    { freq: 783.99, delay: 0.055, duration: 0.14, gain: 0.07, overtoneGain: 0.12 },
+    { freq: 1046.5, delay: 0.115, duration: 0.22, gain: 0.066, overtoneGain: 0.08, cutoff: 2300 },
+  ],
+];
+
 let cachedEnabled: boolean | null = null;
 let listenerBound = false;
 let audioCtx: AudioContext | null = null;
@@ -95,17 +122,6 @@ function acquireContext(cue: SoundCue): AudioContext | null {
     return null;
   }
   return audioCtx.state === 'running' ? audioCtx : null;
-}
-
-interface ToneSpec {
-  freq: number;
-  endFreq?: number;
-  delay?: number;
-  duration: number;
-  gain: number;
-  type?: OscillatorType;
-  cutoff?: number;
-  overtoneGain?: number;
 }
 
 function scheduleTone(ctx: AudioContext, destination: AudioNode, spec: ToneSpec) {
@@ -182,14 +198,17 @@ export function playSound(
       case 'check':
         scheduleTone(ctx, master, { freq: 659.25, duration: 0.12, gain: 0.066, overtoneGain: 0.14, cutoff: 2400 });
         break;
-      case 'correct':
-        scheduleTone(ctx, master, { freq: 523.25, duration: 0.12, gain: 0.068, overtoneGain: 0.16 });
-        scheduleTone(ctx, master, { freq: 659.25, delay: 0.055, duration: 0.18, gain: 0.072, overtoneGain: 0.16 });
+      case 'correct': {
+        const tierIndex = Math.max(0, Math.min(Math.floor(opts?.stepIndex ?? 0), CORRECT_TIERS.length - 1));
+        for (const tone of CORRECT_TIERS[tierIndex]) {
+          scheduleTone(ctx, master, tone);
+        }
         break;
+      }
       case 'streak':
-        scheduleTone(ctx, master, { freq: 523.25, duration: 0.13, gain: 0.065, overtoneGain: 0.16 });
-        scheduleTone(ctx, master, { freq: 659.25, delay: 0.06, duration: 0.15, gain: 0.072, overtoneGain: 0.18 });
-        scheduleTone(ctx, master, { freq: 783.99, delay: 0.125, duration: 0.24, gain: 0.082, overtoneGain: 0.18 });
+        for (const tone of CORRECT_TIERS[CORRECT_TIERS.length - 1]) {
+          scheduleTone(ctx, master, tone);
+        }
         break;
       case 'error':
         scheduleTone(ctx, master, { freq: 293.66, duration: 0.1, gain: 0.052, cutoff: 1200 });

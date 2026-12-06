@@ -23,7 +23,7 @@ export const DEFAULT_TWEAKS: TweaksState = {
   motion: 'on',
   density: 1,
   pet: 'crab',
-  sound: 'off',
+  sound: 'on',
   petBadge: 'none',
 };
 
@@ -40,7 +40,7 @@ export function parseTweaks(raw: unknown): TweaksState {
   const densityNum = Number(obj.density) as ParticleDensity;
   const density = VALID_DENSITIES.has(densityNum) ? densityNum : DEFAULT_TWEAKS.density;
   const pet = VALID_PETS.has(obj.pet as PetKind) ? (obj.pet as PetKind) : DEFAULT_TWEAKS.pet;
-  const sound: SoundPref = obj.sound === 'on' ? 'on' : 'off';
+  const sound: SoundPref = obj.sound === 'off' ? 'off' : 'on';
   const petBadge = VALID_BADGES.has(obj.petBadge as PetBadgeId)
     ? (obj.petBadge as PetBadgeId)
     : DEFAULT_TWEAKS.petBadge;

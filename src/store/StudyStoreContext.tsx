@@ -90,6 +90,15 @@ function sameIdList(a?: string[], b?: string[]): boolean {
   return Boolean(a && b && a.length === b.length && a.every((id, index) => id === b[index]));
 }
 
+function playCorrectTierSound(streak: number) {
+  const tierIndex = Math.max(0, Math.min(streak - 1, 2));
+  if (tierIndex >= 2) {
+    playSound('streak');
+  } else {
+    playSound('correct', { stepIndex: tierIndex });
+  }
+}
+
 function loadPendingMistakeRedos(): Set<string> {
   const raw = readStorage(PENDING_MISTAKE_REDO_STORAGE_KEY);
   if (!raw) return new Set();
@@ -402,14 +411,12 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
           if (!unchangedMastered && prevRecord?.status !== 'mastered' && !streakQuestionIds.current.has(question.id)) {
             streakQuestionIds.current.add(question.id);
             correctStreak.current += 1;
+            playCorrectTierSound(correctStreak.current);
             if (conqueredMistake || correctStreak.current % 3 === 0) {
-              playSound('streak');
               emitPetReaction({ mood: 'cheer', text: getPetCheerText(activePet) });
-            } else {
-              playSound('correct');
             }
           } else if (conqueredMistake) {
-            playSound('streak');
+            playCorrectTierSound(Math.max(correctStreak.current, 1));
             emitPetReaction({ mood: 'cheer', text: getPetCheerText(activePet) });
           } else if (!unchangedMastered) {
             playSound('check');
@@ -453,14 +460,12 @@ export function StudyStoreProvider({ children }: { children: ReactNode }) {
           if (!unchangedSave && prevRecord?.status !== 'mastered' && !streakQuestionIds.current.has(question.id)) {
             streakQuestionIds.current.add(question.id);
             correctStreak.current += 1;
+            playCorrectTierSound(correctStreak.current);
             if (conqueredMistake || correctStreak.current % 3 === 0) {
-              playSound('streak');
               emitPetReaction({ mood: 'cheer', text: getPetCheerText(activePet) });
-            } else {
-              playSound('correct');
             }
           } else if (conqueredMistake) {
-            playSound('streak');
+            playCorrectTierSound(Math.max(correctStreak.current, 1));
             emitPetReaction({ mood: 'cheer', text: getPetCheerText(activePet) });
           } else if (!unchangedSave) {
             playSound('check');

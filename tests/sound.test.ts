@@ -8,11 +8,12 @@ interface MockAudioEnv {
   resumeCalls: number;
   state: AudioContextState;
   failCtor?: boolean;
+  freqs?: number[];
 }
 
 function installAudioMock(env: MockAudioEnv) {
-  const param = () => ({
-    setValueAtTime: vi.fn(),
+  const param = (onSet?: (value: number) => void) => ({
+    setValueAtTime: vi.fn((value: number) => onSet?.(value)),
     linearRampToValueAtTime: vi.fn(),
     exponentialRampToValueAtTime: vi.fn(),
   });
@@ -34,7 +35,13 @@ function installAudioMock(env: MockAudioEnv) {
     }
     createOscillator() {
       env.oscillators += 1;
-      return { type: 'sine', frequency: param(), connect: vi.fn(), start: vi.fn(), stop: vi.fn() };
+      return {
+        type: 'sine',
+        frequency: param((value) => env.freqs?.push(value)),
+        connect: vi.fn(),
+        start: vi.fn(),
+        stop: vi.fn(),
+      };
     }
     resume() {
       env.resumeCalls += 1;
@@ -63,10 +70,12 @@ describe('pure Web Audio micro-sound engine', () => {
     vi.useRealTimers();
   });
 
-  it('stays muted by default and never instantiates AudioContext', () => {
+  it('defaults to enabled and constructs zero AudioContexts once muted', () => {
     const env: MockAudioEnv = { constructed: 0, oscillators: 0, resumeCalls: 0, state: 'running' };
     installAudioMock(env);
 
+    expect(isSoundEnabled()).toBe(true);
+    applyTweaks({ ...DEFAULT_TWEAKS, sound: 'off' });
     expect(isSoundEnabled()).toBe(false);
     expect(playSound('nav')).toBe(false);
     expect(playSound('correct')).toBe(false);
@@ -151,5 +160,30 @@ describe('pure Web Audio micro-sound engine', () => {
     expect(playSound('bootStep', { stepIndex: 1 })).toBe(false);
     expect(blockedEnv.constructed).toBe(0);
     expect(blockedEnv.oscillators).toBe(0);
+  });
+
+  it('plays three strictly ascending pitch tiers across correct stepIndex 0/1/2 and streak', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(20_000);
+    const tierFreqs = (cue: 'correct' | 'streak', stepIndex?: number) => {
+      const freqs: number[] = [];
+      resetSoundEngineForTest();
+      installAudioMock({ constructed: 0, oscillators: 0, resumeCalls: 0, state: 'running', freqs });
+      vi.advanceTimersByTime(300);
+      expect(playSound(cue, stepIndex !== undefined ? { stepIndex } : undefined)).toBe(true);
+      return freqs;
+    };
+
+    const t0 = tierFreqs('correct', 0);
+    const t1 = tierFreqs('correct', 1);
+    const t2 = tierFreqs('correct', 2);
+    const streak = tierFreqs('streak');
+
+    expect(t0).toContain(659.25);
+    expect(t1).toContain(783.99);
+    expect(t2).toContain(1046.5);
+    expect(streak).toEqual(t2);
+    expect(Math.max(...t0)).toBeLessThan(Math.max(...t1));
+    expect(Math.max(...t1)).toBeLessThan(Math.max(...t2));
   });
 });

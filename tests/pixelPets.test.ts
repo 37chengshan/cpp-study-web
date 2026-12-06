@@ -34,14 +34,14 @@ describe('desk pet preference', () => {
 
   it('starts with a crab and migrates older or invalid pet settings', () => {
     expect(DEFAULT_TWEAKS.pet).toBe('crab');
-    expect(DEFAULT_TWEAKS.sound).toBe('off');
+    expect(DEFAULT_TWEAKS.sound).toBe('on');
     expect(DEFAULT_TWEAKS.petBadge).toBe('none');
     expect(parseTweaks(null)).toEqual(DEFAULT_TWEAKS);
     expect(parseTweaks({ accent: 'pine', motion: 'off', density: '1.4' })).toEqual({
-      accent: 'pine', motion: 'off', density: 1.4, pet: 'crab', sound: 'off', petBadge: 'none',
+      accent: 'pine', motion: 'off', density: 1.4, pet: 'crab', sound: 'on', petBadge: 'none',
     });
-    expect(parseTweaks({ sound: 'on', petBadge: 'vptr' })).toMatchObject({ sound: 'on', petBadge: 'vptr' });
-    expect(parseTweaks({ sound: 'loud', petBadge: 'invalid' })).toMatchObject({ sound: 'off', petBadge: 'none' });
+    expect(parseTweaks({ sound: 'off', petBadge: 'vptr' })).toMatchObject({ sound: 'off', petBadge: 'vptr' });
+    expect(parseTweaks({ sound: 'loud', petBadge: 'invalid' })).toMatchObject({ sound: 'on', petBadge: 'none' });
     expect(parseTweaks({ pet: ['dragon'] }).pet).toBe('crab');
     expect(parseTweaks({ pet: 'rabbit' }).pet).toBe('crab');
     for (const pet of ['off', 'crab', 'cat', 'dragon', 'whale']) {
@@ -353,7 +353,11 @@ describe('shared pixel pet stage', () => {
     expect(pet.dataset.bubbleAlign).toBe('right');
 
     click('.tweaks-trigger');
-    const soundOnBtn = container.querySelector<HTMLButtonElement>('[aria-label="微音效开关"] button:nth-child(2)')!;
+    const soundOffBtn = container.querySelector<HTMLButtonElement>('[aria-label="微音效开关"] button:nth-child(2)')!;
+    const soundOnBtn = container.querySelector<HTMLButtonElement>('[aria-label="微音效开关"] button:nth-child(1)')!;
+    expect(loadTweaks().sound).toBe('on');
+    act(() => soundOffBtn.click());
+    expect(loadTweaks().sound).toBe('off');
     act(() => soundOnBtn.click());
     expect(loadTweaks().sound).toBe('on');
 
