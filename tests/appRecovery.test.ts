@@ -25,6 +25,10 @@ vi.mock('../src/pages/QuizHubPage', async () => {
 vi.mock('../src/components/pets/PixelPetStage', () => ({ PixelPetStage: () => createElement('div', { 'data-pet-stage': '' }) }));
 vi.mock('../src/components/labs/LabStage', () => ({ LabStage: () => null }));
 vi.mock('../src/components/labs/loadTracerPanels', () => ({ EmbeddedTracers: () => null }));
+vi.mock('../src/utils/bootSplash', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/utils/bootSplash')>(),
+  shouldShowBootSplash: () => false,
+}));
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

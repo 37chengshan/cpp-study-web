@@ -21,7 +21,7 @@ import { countCurrentMistakes } from './data/questionCatalog';
 import type { ActivePetKind } from './pets/sprites';
 import { StudyStoreProvider, useStudyStore } from './store';
 import {
-  BOOT_SPLASH_EXIT_EVENT, getBootSplashStorage, markBootSplashPlayed, resolveOpeningPet, shouldShowBootSplash,
+  BOOT_SPLASH_EXIT_EVENT, resolveOpeningPet, shouldShowBootSplash,
 } from './utils/bootSplash';
 import { createLoadableComponent } from './utils/loadableComponent';
 import { prefersReducedMotion, subscribeToMotionPreference } from './utils/motion';
@@ -93,7 +93,7 @@ function AppShell() {
   } = useStudyStore();
 
   const [openingPet, setOpeningPet] = useState<ActivePetKind | null>(() =>
-    shouldShowBootSplash(getBootSplashStorage()) ? resolveOpeningPet(loadTweaks().pet) : null,
+    shouldShowBootSplash() ? resolveOpeningPet(loadTweaks().pet) : null,
   );
   const [bootExiting, setBootExiting] = useState(false);
   const [bootLanded, setBootLanded] = useState(false);
@@ -107,7 +107,6 @@ function AppShell() {
   useLayoutEffect(() => {
     if (!bootPlaying) return;
     document.documentElement.dataset.bootSplash = bootExiting ? 'exiting' : 'active';
-    markBootSplashPlayed(getBootSplashStorage());
     if (bootExiting) {
       window.dispatchEvent(new Event(BOOT_SPLASH_EXIT_EVENT));
     }

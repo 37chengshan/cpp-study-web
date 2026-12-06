@@ -3,7 +3,6 @@ import type { ActivePetKind } from '../pets/sprites';
 import { prefersReducedMotion } from './motion';
 import type { PetKind } from './tweaks';
 
-export const BOOT_SPLASH_SESSION_KEY = 'cpp-study-web:boot-played';
 export const BOOT_SPLASH_EXIT_EVENT = 'cpp-boot-splash-exiting';
 export const HERO_READY_EVENT = 'cpp-hero-canvas-ready';
 
@@ -16,40 +15,19 @@ export const BOOT_SPLASH_SLOTS = [
 
 // Each token carries: [text, xOffsetPx, yOffsetPx, rotationDeg, delayMs, isKeyword].
 export const BOOT_CODE_LINES = [
-  { number: '01', tokens: [['#include', -18, -11, -7, 0, true], ['<cpp_study.hpp>', 19, -14, 6, 32, false]] },
-  { number: '02', tokens: [['Pet*', -15, 12, -9, 40, true], ['p', 6, -8, 11, 66, false], ['=', 12, 14, -6, 78, false], ['&mem[0];', 23, -7, 7, 54, false]] },
-  { number: '03', tokens: [['while', -22, 10, 8, 72, true], ['(!page.ready())', 14, -13, -5, 91, false], ['++p;', 19, 13, 9, 114, false]] },
-  { number: '04', tokens: [['dock(*p,', -16, -10, -8, 92, false], ['ui::tweaks);', 22, 11, 6, 122, false]] },
-  { number: '05', tokens: [['return', -12, 14, -6, 124, true], ['0;', 16, -8, 12, 147, false]] },
+  { number: '01', tokens: [['#include', -38, -22, -14, 0, true], ['<cpp_study.hpp>', 42, -24, 12, 45, false]] },
+  { number: '02', tokens: [['Pet*', -34, 20, -16, 65, true], ['p', 12, -18, 17, 98, false], ['=', 24, 22, -13, 122, false], ['&mem[0];', 46, -15, 14, 88, false]] },
+  { number: '03', tokens: [['while', -42, 18, 15, 118, true], ['(!page.ready())', 28, -22, -11, 150, false], ['++p;', 38, 22, 16, 182, false]] },
+  { number: '04', tokens: [['dock(*p,', -34, -20, -15, 160, false], ['ui::tweaks);', 44, 20, 12, 205, false]] },
+  { number: '05', tokens: [['return', -28, 24, -12, 210, true], ['0;', 34, -18, 18, 245, false]] },
 ] as const;
 
 export function resolveOpeningPet(pet: PetKind): ActivePetKind {
   return pet === 'off' ? 'crab' : pet;
 }
 
-export function getBootSplashStorage(): Storage | undefined {
-  try {
-    return window.sessionStorage;
-  } catch {
-    return undefined;
-  }
-}
-
-export function shouldShowBootSplash(storage?: Storage): boolean {
-  if (prefersReducedMotion()) return false;
-  try {
-    return storage?.getItem(BOOT_SPLASH_SESSION_KEY) !== '1';
-  } catch {
-    return true;
-  }
-}
-
-export function markBootSplashPlayed(storage?: Storage): void {
-  try {
-    storage?.setItem(BOOT_SPLASH_SESSION_KEY, '1');
-  } catch {
-    // Session storage can be disabled by the browser.
-  }
+export function shouldShowBootSplash(): boolean {
+  return !prefersReducedMotion();
 }
 
 export type BootScanPhase = 'intro-1' | 'intro-2' | 'scanning' | 'docking' | 'returning' | 'exiting';
@@ -81,22 +59,22 @@ export function getRemainingBootHops(scan: BootScan, targetIdx: number): number 
 export function getBootStepDelayMs(scan: BootScan, pageReady: boolean, targetIdx: number): number {
   switch (scan.phase) {
     case 'intro-1':
-      return 260;
+      return 320;
     case 'intro-2':
-      return 280;
+      return 340;
     case 'docking':
-      return 260;
+      return 330;
     case 'returning':
-      return 260;
+      return 350;
     case 'exiting':
       return 0;
     case 'scanning': {
       if (!pageReady) {
-        return ([210, 175, 145] as const)[Math.min(scan.hops, 2)];
+        return ([250, 210, 175] as const)[Math.min(scan.hops, 2)];
       }
       const remaining = getRemainingBootHops(scan, targetIdx);
-      if (remaining === 0) return 165;
-      return Math.max(135, Math.min(220, Math.round(560 / remaining)));
+      if (remaining === 0) return 210;
+      return Math.max(175, Math.min(270, Math.round(760 / remaining)));
     }
   }
 }

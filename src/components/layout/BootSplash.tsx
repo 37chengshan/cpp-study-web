@@ -12,11 +12,11 @@ import {
 import { prefersReducedMotion, subscribeToMotionPreference } from '../../utils/motion';
 
 const READINESS_TIMEOUT_MS = 2400;
-const TAKEOFF_MS = 115;
-const CURTAIN_DELAY_MS = 85;
-const GLIDE_MS = 620;
+const TAKEOFF_MS = 135;
+const CURTAIN_DELAY_MS = 95;
+const GLIDE_MS = 960;
 const TOTAL_EXIT_MS = TAKEOFF_MS + GLIDE_MS;
-const RETURN_BADGE_MS = 880;
+const RETURN_BADGE_MS = 1050;
 const SPRITE_TICK_MS = 145;
 // Vertical distance from 72x57 canvas center (28.5) to sprite visual body center (36).
 const PET_BODY_OFFSET_Y = PET_CANVAS_FOOT - 15 - PET_CANVAS_HEIGHT / 2;
@@ -336,7 +336,7 @@ export function BootSplash({ isHome, openingPet, onExiting, onLanded, onComplete
           segFrom = sampleBootGlide(segFrom, segTarget, fraction, PET_BODY_OFFSET_Y);
           segTarget = liveDock;
           segStartMs = elapsed;
-          segDurationMs = Math.max(220, TOTAL_EXIT_MS - elapsed);
+          segDurationMs = Math.max(260, TOTAL_EXIT_MS - elapsed);
           fraction = 0;
           scheduleFlightTimeout(elapsed);
         } else if (fraction >= 1) {
@@ -400,35 +400,68 @@ export function BootSplash({ isHome, openingPet, onExiting, onLanded, onComplete
           </div>
 
           <div className={`boot-splash-code${settled ? ' is-settled' : ''}`}>
+            <div
+              className={`boot-splash-exec-bar${isReturning ? ' is-return' : ''}`}
+              style={{ transform: `translateY(${activeLineIdx * 100}%)` }}
+              aria-hidden="true"
+            />
             {BOOT_CODE_LINES.map(({ number, tokens }, lineIdx) => {
+              const isLineCurrent = lineIdx === activeLineIdx;
               const lineClass = lineIdx === 4 && isReturning
                 ? ' is-return'
-                : lineIdx === activeLineIdx
+                : isLineCurrent
                   ? ' is-current'
                   : lineIdx < activeLineIdx
                     ? ' is-done'
                     : '';
+              const condReady = readiness.page || timedOut;
               return (
                 <div className={`boot-splash-line${lineClass}`} key={number}>
                   <span className="boot-splash-line-number">{number}</span>
-                  <code>
-                    {tokens.map(([token, x, y, rotation, delay, isKeyword], index) => (
-                      <Fragment key={token}>
-                        {index > 0 ? ' ' : null}
-                        <span
-                          className={`boot-splash-token${isKeyword ? ' is-keyword' : ''}`}
-                          style={{
-                            '--sx': `${x}px`,
-                            '--sy': `${y}px`,
-                            '--sr': `${rotation}deg`,
-                            '--sd': `${delay}ms`,
-                          } as CSSProperties}
-                        >
-                          {token}
-                        </span>
-                      </Fragment>
-                    ))}
-                  </code>
+                  <span className="boot-splash-code-row">
+                    <code>
+                      {tokens.map(([token, x, y, rotation, delay, isKeyword], index) => {
+                        let innerClass = 'boot-splash-token-inner';
+                        let innerKey = 'tok';
+                        if (lineIdx === 0 && index === 1 && scan.phase === 'intro-1' && settled) {
+                          innerClass += ' is-tok-pop';
+                        } else if (lineIdx === 1 && index === 3 && scan.phase === 'intro-2') {
+                          innerClass += ' is-tok-bind';
+                        } else if (lineIdx === 2 && index === 1 && condReady) {
+                          innerClass += ' is-cond-ready';
+                        } else if (lineIdx === 2 && index === 2 && scan.phase === 'scanning' && scan.hops > 0) {
+                          innerClass += ' is-hop-kick';
+                          innerKey = `hop-${scan.hops}`;
+                        } else if (lineIdx === 3 && scan.phase === 'docking') {
+                          innerClass += index === 0 ? ' is-dock-left' : ' is-dock-right';
+                        } else if (lineIdx === 4 && isReturning) {
+                          innerClass += ' is-return-pop';
+                        }
+                        return (
+                          <Fragment key={token}>
+                            {index > 0 ? ' ' : null}
+                            <span
+                              className={`boot-splash-token${isKeyword ? ' is-keyword' : ''}`}
+                              style={{
+                                '--sx': `${x}px`,
+                                '--sy': `${y}px`,
+                                '--sr': `${rotation}deg`,
+                                '--sd': `${delay}ms`,
+                              } as CSSProperties}
+                            >
+                              <span key={innerKey} className={innerClass}>{token}</span>
+                            </span>
+                          </Fragment>
+                        );
+                      })}
+                      {isLineCurrent && <span className="boot-splash-caret" aria-hidden="true" />}
+                    </code>
+                    {lineIdx === 2 && scan.phase === 'scanning' && (
+                      <span className={`boot-splash-inline-note${condReady ? ' is-ready' : ''}`} aria-hidden="true">
+                        {condReady ? '// ready → seek' : `// ${BOOT_SPLASH_SLOTS[scan.currentIdx].addr}`}
+                      </span>
+                    )}
+                  </span>
                 </div>
               );
             })}

@@ -1,43 +1,32 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  BOOT_CODE_LINES, BOOT_SPLASH_SESSION_KEY, BOOT_SPLASH_SLOTS,
+  BOOT_CODE_LINES, BOOT_SPLASH_SLOTS,
   bootFlightControlPoint, evalQuadraticBezier, formatBootReadyStatus,
-  getBootStepDelayMs, getRemainingBootHops, markBootSplashPlayed, resolveOpeningPet,
+  getBootStepDelayMs, getRemainingBootHops, resolveOpeningPet,
   sampleBezierTrail, sampleBootGlide, shouldShowBootSplash, stepBootScan, type BootScan,
 } from '../src/utils/bootSplash';
 
 afterEach(() => {
-  sessionStorage.clear();
   delete document.documentElement.dataset.motion;
   vi.unstubAllGlobals();
 });
 
 describe('boot splash preferences', () => {
-  it('plays once per session and marks playback immediately', () => {
-    expect(shouldShowBootSplash(sessionStorage)).toBe(true);
-    markBootSplashPlayed(sessionStorage);
-    expect(sessionStorage.getItem(BOOT_SPLASH_SESSION_KEY)).toBe('1');
-    expect(shouldShowBootSplash(sessionStorage)).toBe(false);
+  it('shows on every initial load and tab refresh by default', () => {
     expect(shouldShowBootSplash()).toBe(true);
-  });
-
-  it('keeps working when browser storage rejects access', () => {
-    const denied = () => { throw new DOMException('Storage denied', 'SecurityError'); };
-    const storage = { getItem: denied, setItem: denied } as unknown as Storage;
-    expect(shouldShowBootSplash(storage)).toBe(true);
-    expect(() => markBootSplashPlayed(storage)).not.toThrow();
+    expect(shouldShowBootSplash()).toBe(true);
   });
 
   it('skips when the system requests reduced motion', () => {
     const matchMedia = vi.fn(() => ({ matches: true }));
     vi.stubGlobal('matchMedia', matchMedia);
-    expect(shouldShowBootSplash(sessionStorage)).toBe(false);
+    expect(shouldShowBootSplash()).toBe(false);
     expect(matchMedia).toHaveBeenCalledWith('(prefers-reduced-motion: reduce)');
   });
 
   it('skips when Tweaks reduces motion', () => {
     document.documentElement.dataset.motion = 'reduced';
-    expect(shouldShowBootSplash(sessionStorage)).toBe(false);
+    expect(shouldShowBootSplash()).toBe(false);
   });
 
   it('shows a crab when pets are off and honors each active selection', () => {
@@ -126,16 +115,16 @@ describe('boot scan', () => {
   });
 
   it('uses progressive unready delays, fixed post-ready step budget, and concrete ready labels', () => {
-    expect(getBootStepDelayMs({ phase: 'scanning', currentIdx: 0, hops: 0 }, false, 2)).toBe(210);
-    expect(getBootStepDelayMs({ phase: 'scanning', currentIdx: 1, hops: 1 }, false, 2)).toBe(175);
-    expect(getBootStepDelayMs({ phase: 'scanning', currentIdx: 2, hops: 4 }, false, 2)).toBe(145);
+    expect(getBootStepDelayMs({ phase: 'scanning', currentIdx: 0, hops: 0 }, false, 2)).toBe(250);
+    expect(getBootStepDelayMs({ phase: 'scanning', currentIdx: 1, hops: 1 }, false, 2)).toBe(210);
+    expect(getBootStepDelayMs({ phase: 'scanning', currentIdx: 2, hops: 4 }, false, 2)).toBe(175);
 
     expect(getRemainingBootHops({ phase: 'scanning', currentIdx: 0, hops: 0 }, 0)).toBe(4);
-    expect(getBootStepDelayMs({ phase: 'scanning', currentIdx: 0, hops: 0 }, true, 0)).toBe(140);
-    expect(getBootStepDelayMs({ phase: 'scanning', currentIdx: 1, hops: 1 }, true, 0)).toBe(187);
-    expect(getBootStepDelayMs({ phase: 'scanning', currentIdx: 2, hops: 2 }, true, 0)).toBe(220);
-    expect(getBootStepDelayMs({ phase: 'scanning', currentIdx: 0, hops: 4 }, true, 0)).toBe(165);
-    expect(getBootStepDelayMs({ phase: 'docking', currentIdx: 0, hops: 4 }, true, 0)).toBe(260);
+    expect(getBootStepDelayMs({ phase: 'scanning', currentIdx: 0, hops: 0 }, true, 0)).toBe(190);
+    expect(getBootStepDelayMs({ phase: 'scanning', currentIdx: 1, hops: 1 }, true, 0)).toBe(253);
+    expect(getBootStepDelayMs({ phase: 'scanning', currentIdx: 2, hops: 2 }, true, 0)).toBe(270);
+    expect(getBootStepDelayMs({ phase: 'scanning', currentIdx: 0, hops: 4 }, true, 0)).toBe(210);
+    expect(getBootStepDelayMs({ phase: 'docking', currentIdx: 0, hops: 4 }, true, 0)).toBe(330);
 
     expect(formatBootReadyStatus('crab')).toBe('*p → 0x7ff0 · 小螃蟹');
     expect(formatBootReadyStatus('cat')).toBe('*p → 0x7ff4 · 哈基米');
